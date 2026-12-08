@@ -28,3 +28,7 @@ The candidate subsequently verified both roles, seeded dashboard data, occupancy
 ## PostgreSQL development branch verification
 
 Work proceeded from transaction boundaries to schema and privileges, then to the API, browser and restart checks. The local PostgreSQL run verified a seeded database, the ten-goal HTTP workflow, the expiry/refill race, six simultaneous requests for one seat, rollback of an invalid audit insert, denied history mutation and worker expiry without HTTP traffic. The application restart retained a timeline. A separate database-server restart retained a committed registration. Sixteen automated tests passed, followed by successful browser workflows on both backends. These tests used disposable databases. Cloud verification requires access to the requested Neon organization and a separate Render preview.
+
+## Hosted PostgreSQL cutover
+
+On December 8, 2026, both demo roles signed in on Render revision `394359c`. A synthetic reservation and timeline note were written over HTTPS and confirmed directly in production Neon. Both records remained accessible after Render redeployed the same revision as `dep-dcbvp040916s73e7tjdg`. The synthetic hold was cancelled afterward, leaving its audit trail intact.

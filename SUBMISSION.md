@@ -19,6 +19,8 @@ These credentials are intentionally public. Use synthetic attendee data. A clean
 
 The candidate manually signed in to the deployed application as organizer and check-in staff. The dashboard displayed seeded data and occupancy indicators, and each account showed its role-specific controls. Server-side permission denials, concurrent bookings and audit retention were exercised in the local checks below.
 
+On December 8, 2026, both demo roles signed in on Render revision `394359c`. A synthetic reservation and timeline note were written over HTTPS and confirmed directly in production Neon. Both records remained accessible after Render redeployed the same revision as `dep-dcbvp040916s73e7tjdg`. The synthetic hold was cancelled afterward, leaving its audit trail intact.
+
 ## Assignment verification
 
 | Goal | Observed locally |
@@ -38,14 +40,12 @@ On December 8, 2026, all **11 Python tests passed** on Python 3.12.10. Playwrigh
 
 ## Hosting and limits
 
-Render Free spins down after 15 idle minutes. Allow about a minute for the first visit. Its local SQLite file can be lost on spin-down, restart or redeploy. A fresh instance recreates the sample summit. Bookings, notes and alert dismissals made during a demo can disappear. The local process-restart test reused the same file. Hosted recovery from a backup remains unverified. [Render free hosting](https://render.com/docs/free)
-
-A durable PostgreSQL design and its acceptance criteria are documented for a later migration. The submitted application uses SQLite. [Database decision and migration plan](docs/decisions.md#durable-storage-after-submission)
+Render Free spins down after inactivity, so the first request may take about a minute. The hosted app uses Neon Free PostgreSQL in Singapore. The fresh demo seed was used for the cutover. Hosted backup restoration and behavior under sustained production load remain unverified. [Render free hosting](https://render.com/docs/free)
 
 ## Candidate reflection
 
 | Prompt | Candidate response |
 |---|---|
 | How much time did you actually spend? | Not yet confirmed by the candidate; the 12-hour brief is a budget, not a measured total. |
-| What would you do next with another 12 hours? | Prioritize durable PostgreSQL storage, preserve transactional capacity checks and immutable audit history, verify backup and recovery, and load-test concurrent check-in and registration workflows. Explore an automated waitlist once reliability is established. |
-| What are you least happy with, and why? | The ephemeral SQLite filesystem on Render Free is the main reliability limitation. Local transaction and process-restart tests passed, but hosted records may be lost during infrastructure restarts. The tested deployment was retained rather than introducing an unverified migration. |
+| What would you do next with another 12 hours? | Verify PostgreSQL backup and recovery and load-test concurrent check-in and registration workflows. Explore an automated waitlist once reliability is established. |
+| What are you least happy with, and why? | The free web service can still have a cold start. Hosted records survived a redeploy, and a backup restore exercise remains outstanding. |
