@@ -20,3 +20,5 @@ Actual user prompts, in order:
 - “complete the remaining project” — assistant corrected session deletion and archived aggregates, added end-to-end HTTP checks, optional browser workflow and CI, and prepared a named-volume deployment option.
 
 Verification: all six original core tests and one broad HTTP acceptance test passed. The first browser run returned `net::ERR_BLOCKED_BY_ADMINISTRATOR` on localhost; no browser success is claimed. The initial generated version incorrectly blocked deletion of populated sessions and included archived events in dashboard metrics. These actual defects were corrected in the follow-up; the HTTP test checks both. The Render configuration remains a fallback with ephemeral disk risk; Compose persistence is configured but the container runtime was not tested here. The candidate should independently review the generated output and append their actual prompts and corrections.
+
+An eighth automated test subsequently passed, covering session editing, capacity reduction validation and multiple staff assigned to one session.

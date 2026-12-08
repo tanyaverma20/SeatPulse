@@ -5,7 +5,7 @@
 - Live application: NOT DEPLOYED
 
 ## Notes for reviewer
-All ten required goals are implemented locally. Seven automated tests passed, including an HTTP acceptance workflow covering all ten goals and database persistence across a server restart. Direct browser navigation was blocked in the assistant environment, so the optional Chromium workflow and hosted deployment are not yet verified. The Render free fallback may sleep and may lose data if its filesystem is replaced; the Docker Compose alternative uses a named volume on a persistent single host. Free-tier eligibility and public HTTPS must be verified before submitting. Use synthetic data only.
+All ten required goals are implemented locally. Eight automated tests passed, including an HTTP acceptance workflow covering all ten goals and database persistence across a server restart. Direct browser navigation was blocked in the assistant environment, so the optional Chromium workflow and hosted deployment are not yet verified. The Render free fallback may sleep and may lose data if its filesystem is replaced; the Docker Compose alternative uses a named volume on a persistent single host. Free-tier eligibility and public HTTPS must be verified before submitting. Use synthetic data only.
 
 ## Demo credentials
 | Role | Email | Password |
@@ -29,7 +29,7 @@ These intentionally public credentials are available only when DEMO_MODE=1 is ex
 |---|---|---|---|
 |1|Accounts and roles|Implemented; local API verified|Login, session cookie, staff mutation denied, logout|
 |2|Events|Implemented; local API verified|Create/edit/archive/restore and default hiding|
-|3|Sessions|Implemented; local API verified|Creation and logical deletion preserving history; edit path implemented|
+|3|Sessions|Implemented; local API verified|Creation and logical deletion preserving history; edit and capacity validation tested|
 |4|Lifecycle|Implemented; local API verified|Race, expiry, illegal transitions, capacity and cancellation|
 |5|Assignment|Implemented; local API verified|Assign/remove and staff scope|
 |6|Finding registrations|Implemented; local API verified|Search/filter/sort/pagination and total|

@@ -18,7 +18,7 @@ Try the seeded full FinTech session: dismiss its alert, cancel a Reserved attend
 
 ## Browser and CI verification
 
-The HTTP acceptance suite runs with `python -m unittest -v` (seven tests, including a multi-step HTTP workflow). For optional real Chromium checks, install Playwright with `python -m pip install playwright`, run `python -m playwright install chromium`, then `python browser_check.py`. The GitHub Actions workflow runs both suites on push. Direct browser navigation in the assistant environment was blocked; run this on your machine and inspect both roles before claiming a browser pass.
+The HTTP acceptance suite runs with `python -m unittest -v` (eight tests, including a multi-step HTTP workflow). For optional real Chromium checks, install Playwright with `python -m pip install playwright`, run `python -m playwright install chromium`, then `python browser_check.py`. The GitHub Actions workflow runs both suites on push. Direct browser navigation in the assistant environment was blocked; run this on your machine and inspect both roles before claiming a browser pass.
 
 ## Persistent Docker option
 
