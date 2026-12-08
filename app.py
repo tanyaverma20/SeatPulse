@@ -65,6 +65,8 @@ def init():
         if isinstance(c, Postgres):
             # Multiple instances may start against the same empty database.
             c.execute("SELECT pg_advisory_xact_lock(61721001)")
+            c.execute("SELECT id FROM waitlist LIMIT 0")
+            c.execute("SELECT registration_id FROM checkin_passes LIMIT 0")
         else:
             c.executescript(Path(__file__).with_name("schema.sql").read_text())
             if not any(
@@ -194,6 +196,7 @@ def expire_session(c, sid):
         audit(c, row["id"], "Reserved", "Expired", None)
     if changed:
         sync(c, sid)
+        offer_seats(c, sid)
 
 
 def expire(c):
@@ -208,9 +211,7 @@ def expire(c):
         expire_session(c, row["session_id"])
 
 
-def reserve(c, sid, name, email, actor):
-    lock_session(c, sid)
-    expire_session(c, sid)
+def attendee_details(name, email):
     name = name.strip()
     email = email.strip().lower()
     require(
@@ -219,6 +220,14 @@ def reserve(c, sid, name, email, actor):
         and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email),
         "Invalid name or email",
     )
+    return name, email
+
+
+def reserve(c, sid, name, email, actor):
+    lock_session(c, sid)
+    expire_session(c, sid)
+    offer_seats(c, sid)
+    name, email = attendee_details(name, email)
     require(
         not one(
             c,
@@ -231,6 +240,10 @@ def reserve(c, sid, name, email, actor):
         c, "SELECT capacity FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)
     )
     require(s and occupancy(c, sid) < s["capacity"], "Session is at capacity")
+    return create_reservation(c, sid, name, email, actor)
+
+
+def create_reservation(c, sid, name, email, actor, note=""):
     t = now()
     expiry = (datetime.now(timezone.utc) + timedelta(minutes=HOLD)).isoformat(
         timespec="seconds"
@@ -239,12 +252,127 @@ def reserve(c, sid, name, email, actor):
         "INSERT INTO registrations(session_id,name,email,status,reserved_at,expires_at) VALUES(?,?,?,'Reserved',?,?) RETURNING id",
         (sid, name, email, t, expiry),
     ).fetchone()["id"]
-    audit(c, rid, None, "Reserved", actor)
+    audit(c, rid, None, "Reserved", actor, note)
     sync(c, sid)
     return rid
 
 
-def transition(c, rid, target, actor):
+def offer_seats(c, sid):
+    # All callers hold the session lock (SQLite already holds the write lock).
+    session = one(
+        c, "SELECT capacity FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)
+    )
+    if not session:
+        return
+    available = session["capacity"] - occupancy(c, sid)
+    if available <= 0:
+        return
+    pending = rows(
+        c,
+        "SELECT id,name,email FROM waitlist WHERE session_id=? AND registration_id IS NULL ORDER BY id LIMIT ?",
+        (sid, available),
+    )
+    for entry in pending:
+        rid = create_reservation(
+            c, sid, entry["name"], entry["email"], None, "Waitlist offer"
+        )
+        c.execute(
+            "UPDATE waitlist SET offered_at=?,registration_id=? WHERE id=?",
+            (now(), rid, entry["id"]),
+        )
+
+
+def join_waitlist(c, sid, name, email, user):
+    lock_session(c, sid)
+    allowed(c, user, sid)
+    expire_session(c, sid)
+    name, email = attendee_details(name, email)
+    session = one(
+        c, "SELECT capacity FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)
+    )
+    require(
+        session and occupancy(c, sid) >= session["capacity"],
+        "Waitlisting is available for full sessions",
+    )
+    require(
+        not one(
+            c,
+            "SELECT id FROM registrations WHERE session_id=? AND email=?",
+            (sid, email),
+        ),
+        "Attendee already registered",
+    )
+    require(
+        not one(
+            c, "SELECT id FROM waitlist WHERE session_id=? AND email=?", (sid, email)
+        ),
+        "Attendee already on waitlist",
+    )
+    return dict(
+        c.execute(
+            "INSERT INTO waitlist(session_id,name,email,joined_at,joined_by) VALUES(?,?,?,?,?) RETURNING id",
+            (sid, name, email, now(), user["id"]),
+        ).fetchone()
+    )
+
+
+def registration_for_action(c, rid, user):
+    r = one(c, "SELECT session_id FROM registrations WHERE id=?", (rid,))
+    require(r, "Registration not found")
+    sid = r["session_id"]
+    lock_session(c, sid)
+    allowed(c, user, sid)
+    require(
+        one(c, "SELECT id FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)),
+        "Session deleted",
+    )
+    return one(c, "SELECT * FROM registrations WHERE id=?", (rid,))
+
+
+def issue_pass(c, rid, user):
+    import base64
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+
+    r = registration_for_action(c, rid, user)
+    require(
+        r["status"] == "Confirmed", "Only confirmed registrations can receive a pass"
+    )
+    code = secrets.token_urlsafe(24)
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    c.execute(
+        "INSERT INTO checkin_passes(registration_id,digest) VALUES(?,?) ON CONFLICT(registration_id) DO UPDATE SET digest=excluded.digest",
+        (rid, digest),
+    )
+    image = qrcode.make(code, image_factory=SvgPathImage)
+    return {"code": code, "qr": base64.b64encode(image.to_string()).decode()}
+
+
+def redeem_pass(c, code, user):
+    require(
+        isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_-]{32}", code.strip()),
+        "Invalid pass",
+    )
+    digest = hashlib.sha256(code.strip().encode()).hexdigest()
+    match = one(
+        c, "SELECT registration_id FROM checkin_passes WHERE digest=?", (digest,)
+    )
+    require(match, "Invalid pass")
+    rid = match["registration_id"]
+    r = registration_for_action(c, rid, user)
+    require(
+        one(
+            c,
+            "SELECT registration_id FROM checkin_passes WHERE registration_id=? AND digest=?",
+            (rid, digest),
+        ),
+        "Pass was replaced",
+    )
+    transition(c, rid, "Checked In", user["id"], note="PulsePass check-in")
+    return {"name": r["name"]}
+
+
+def transition(c, rid, target, actor, *, note="", promote=True):
     r = one(c, "SELECT * FROM registrations WHERE id=?", (rid,))
     require(r, "Registration not found")
     lock_session(c, r["session_id"])
@@ -259,8 +387,10 @@ def transition(c, rid, target, actor):
         f"Cannot move {old} to {target}",
     )
     c.execute("UPDATE registrations SET status=? WHERE id=?", (target, rid))
-    audit(c, rid, old, target, actor)
+    audit(c, rid, old, target, actor, note)
     sync(c, r["session_id"])
+    if target == "Cancelled" and promote:
+        offer_seats(c, r["session_id"])
 
 
 def allowed(c, u, sid):
@@ -355,6 +485,36 @@ def dispatch(c, u, path, d, method):
                 for h in hist
                 if h["day"] == x["day"] and h["new_status"] == "Checked In"
             )
+        queue = one(
+            c,
+            f"""SELECT count(*) AS joined,
+             count(CASE WHEN w.registration_id IS NULL THEN 1 END) AS pending,
+             count(CASE WHEN EXISTS (
+                 SELECT 1 FROM history h WHERE h.registration_id=w.registration_id
+                 AND h.new_status='Confirmed'
+             ) THEN 1 END) AS converted
+             FROM waitlist w JOIN sessions s ON s.id=w.session_id WHERE {active_where}""",
+            p,
+        )
+        active = {row["status"]: row["count"] for row in stats}
+        intelligence = {
+            "capacity": sum(s["capacity"] for s in active_ss),
+            "occupied": sum(s["occupied"] for s in active_ss),
+            "registrations": sum(active.values()),
+            "checked_in": active.get("Checked In", 0),
+            "expired": active.get("Expired", 0),
+            "recovered": active.get("Expired", 0) + active.get("Cancelled", 0),
+            "demand": sum(active.values()) + queue["pending"],
+            "waitlisted": queue["joined"],
+            "waitlist_converted": queue["converted"],
+            "waiting": queue["pending"],
+        }
+        for day in trend:
+            day["cancelled"] = sum(
+                h["count"]
+                for h in hist
+                if h["day"] == day["day"] and h["new_status"] == "Cancelled"
+            )
         return dict(
             user={"role": u["role"], "email": u["email"]},
             events=events,
@@ -370,6 +530,7 @@ def dispatch(c, u, path, d, method):
             else [],
             stats=stats,
             trend=trend,
+            intelligence=intelligence,
             metrics=[
                 sum(s["start_time"][:10] == today for s in active_ss),
                 trend[-1]["count"],
@@ -424,6 +585,14 @@ def dispatch(c, u, path, d, method):
             "total": total,
             "page": page,
         }
+    if path == "/api/waitlist" and method == "GET":
+        require(org, "Organizer required")
+        allowed(c, u, sid)
+        return rows(
+            c,
+            "SELECT w.id,w.name,w.email,w.joined_at,w.offered_at,r.status FROM waitlist w LEFT JOIN registrations r ON r.id=w.registration_id WHERE w.session_id=? ORDER BY w.id",
+            (sid,),
+        )
     if path == "/api/history":
         r = one(c, "SELECT session_id FROM registrations WHERE id=?", (rid,))
         require(r, "Not found")
@@ -508,7 +677,7 @@ def dispatch(c, u, path, d, method):
                 "SELECT id FROM registrations WHERE session_id=? AND status IN ('Reserved','Confirmed')",
                 (rid,),
             ):
-                transition(c, r["id"], "Cancelled", u["id"])
+                transition(c, r["id"], "Cancelled", u["id"], promote=False)
             c.execute(
                 'UPDATE sessions SET deleted_at=?,"full"=0,dismissed=0 WHERE id=?',
                 (now(), rid),
@@ -545,7 +714,9 @@ def dispatch(c, u, path, d, method):
                 else "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?) RETURNING id",
                 vals + ([rid] if rid else []),
             )
-            sync(c, rid or cur.fetchone()["id"])
+            session_id = rid or cur.fetchone()["id"]
+            sync(c, session_id)
+            offer_seats(c, session_id)
     elif path == "/api/assign":
         require(
             one(c, "SELECT id FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)),
@@ -566,6 +737,12 @@ def dispatch(c, u, path, d, method):
     elif path == "/api/dismiss":
         expire_session(c, sid)
         c.execute('UPDATE sessions SET dismissed=1 WHERE id=? AND "full"=1', (sid,))
+    elif path == "/api/waitlist":
+        return join_waitlist(c, sid, d["name"], d["email"], u)
+    elif path == "/api/pass":
+        return issue_pass(c, rid, u)
+    elif path == "/api/checkin-pass":
+        return redeem_pass(c, d.get("code"), u)
     elif path == "/api/reserve":
         allowed(c, u, sid)
         return {"id": reserve(c, sid, d["name"], d["email"], u["id"])}
@@ -644,6 +821,14 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/health":
             return self.reply(200, {"ok": True})
+        if path == "/ready":
+            try:
+                with db() as c:
+                    c.execute("SELECT id FROM waitlist LIMIT 0")
+                    c.execute("SELECT registration_id FROM checkin_passes LIMIT 0")
+            except Exception:
+                return self.reply(503, {"ready": False})
+            return self.reply(200, {"ready": True})
         if path == "/":
             return self.reply(
                 200,
@@ -721,7 +906,7 @@ class Handler(BaseHTTPRequestHandler):
                         cookie = "token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
                     else:
                         result = dispatch(c, u, path, d, method)
-            if path in ("/api/import", "/api/reserve"):
+            if method == "POST":
                 expiry_changed.set()
             self.reply(
                 200,

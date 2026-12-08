@@ -8,3 +8,21 @@ CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,registration_id INTEGE
 CREATE TRIGGER IF NOT EXISTS history_no_update BEFORE UPDATE ON history BEGIN SELECT RAISE(ABORT,'Immutable history'); END;
 CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT,'Immutable history'); END;
 CREATE INDEX IF NOT EXISTS reg_status ON registrations(session_id,status,expires_at);
+
+CREATE TABLE IF NOT EXISTS waitlist (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    joined_at TEXT NOT NULL,
+    joined_by INTEGER NOT NULL REFERENCES users(id),
+    offered_at TEXT,
+    registration_id INTEGER UNIQUE REFERENCES registrations(id),
+    UNIQUE(session_id,email)
+);
+CREATE INDEX IF NOT EXISTS waitlist_pending ON waitlist(session_id,id) WHERE registration_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS checkin_passes (
+    registration_id INTEGER PRIMARY KEY REFERENCES registrations(id),
+    digest TEXT NOT NULL UNIQUE
+);
