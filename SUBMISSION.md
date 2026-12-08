@@ -2,7 +2,7 @@
 
 | Reviewer access | Status |
 |---|---|
-| Public GitHub repository | [Intended publication address](https://github.com/tanyaverma20/SeatPulse). Local origin configured. Publication unverified. |
+| Public GitHub repository | [tanyaverma20/SeatPulse](https://github.com/tanyaverma20/SeatPulse) |
 | Live application | Pending. The Dockerfile and Render blueprint are prepared. No hosted service or public HTTPS URL was verified during this review. |
 | Local review | Follow [RUN.md](RUN.md). Use Python 3.11+ and enable demo mode on a fresh database to load the sample summit. |
 
