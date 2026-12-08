@@ -13,3 +13,13 @@ venv/
 
 *.db
 *.db-*
+.venv/
+.ruff_cache/
+.env.*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+data/
