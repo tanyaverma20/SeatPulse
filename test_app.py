@@ -16,6 +16,20 @@ class CoreTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_login_limiter_peer_budget_and_expiry(self):
+        from unittest.mock import patch
+
+        limiter = app.LoginLimiter(window=60, account_limit=2, peer_limit=3)
+        with patch.object(app, "monotonic", return_value=100):
+            self.assertEqual(limiter.admit("a", "p"), 0)
+            self.assertEqual(limiter.admit("a", "p"), 0)
+            self.assertEqual(limiter.admit("a", "q"), 60)
+            limiter.authenticated("a")
+            self.assertEqual(limiter.admit("b", "p"), 0)
+            self.assertEqual(limiter.admit("c", "p"), 60)
+        with patch.object(app, "monotonic", return_value=160):
+            self.assertEqual(limiter.admit("c", "p"), 0)
+
     def test_race(self):
         def attempt(i):
             try:

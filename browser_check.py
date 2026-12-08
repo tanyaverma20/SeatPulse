@@ -71,7 +71,25 @@ def run():
                         "button", name=re.compile("^" + re.escape(name))
                     ).click()
 
+                page.keyboard.press("Tab")
+                expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
+                page.keyboard.press("Enter")
+                expect(page.get_by_role("main")).to_be_focused()
+                expect(page.get_by_label("Email", exact=True)).to_be_visible()
+                expect(page.get_by_label("Password", exact=True)).to_be_visible()
                 login("organizer")
+                assert page.evaluate(r"""() => {
+                    const lum = c => c.match(/\d+/g).slice(0,3).map(Number).map(n => {
+                        const v=n/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+                    }).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+                    const pairs=[['header strong','header'],['header small','header'],['main .muted','body'],['main button.primary','main button.primary']];
+                    return pairs.every(([fg,bg])=>{
+                        const foreground=lum(getComputedStyle(document.querySelector(fg)).color);
+                        const background=lum(getComputedStyle(document.querySelector(bg)).backgroundColor);
+                        return (Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05)>=4.5;
+                    });
+                }""")
+
                 expect(page.get_by_role("heading", name="PulseIQ")).to_be_visible()
                 capture("02-dashboard")
                 fintech = page.locator("section").filter(
@@ -87,10 +105,15 @@ def run():
                 expect(
                     queue_dialog.get_by_text("Queue position 1", exact=False)
                 ).to_be_visible()
+                expect(
+                    page.get_by_role("dialog", name="Session waitlist")
+                ).to_be_visible()
                 capture("10-waitlist")
                 page.keyboard.press("Escape")
                 expect(queue_dialog).not_to_be_visible()
-                expect(fintech.get_by_role("button", name="Waitlist", exact=True)).to_be_focused()
+                expect(
+                    fintech.get_by_role("button", name="Waitlist", exact=True)
+                ).to_be_focused()
                 expect(
                     page.get_by_text("Future of FinTech", exact=True)
                 ).to_be_visible()

@@ -295,6 +295,116 @@ class HttpTests(unittest.TestCase):
             (history[-1]["new_status"], history[-1]["actor"]), ("Expired", "System")
         )
 
+    def test_conflictguard_concurrent_room_and_staff_edits(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        a = self.login("organizer")
+        event = self.call(a, "data")["events"][0]["id"]
+        fields = {
+            "event_id": event,
+            "start_time": "2030-05-04T09:00",
+            "duration": 60,
+            "location": "Guard room",
+            "capacity": 5,
+        }
+
+        def request(title):
+            client = self.login("organizer")
+            req = urllib.request.Request(
+                self.base + "/api/session",
+                data=json.dumps(dict(fields, title=title)).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            try:
+                with client.open(req, timeout=20) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                with error:
+                    self.assertIn("Room conflict", json.load(error)["error"])
+                    return error.code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(pool.map(request, ("Guard A", "Guard B")), [200, 400])
+        first = next(
+            row
+            for row in self.call(a, "data")["sessions"]
+            if row["title"] in ("Guard A", "Guard B")
+        )
+        result = self.call(
+            a, "session", dict(fields, title="Adjacent", start_time="2030-05-04T10:00")
+        )
+        self.assertTrue(result["ok"])
+        self.call(
+            a,
+            "session",
+            dict(
+                fields,
+                title="Offset room",
+                start_time="2030-05-04T10:30+01:00",
+                location=" GUARD ROOM ",
+            ),
+            status=400,
+        )
+        self.call(
+            a, "session", dict(fields, title="Staff overlap", location="Other room")
+        )
+        other = next(
+            row
+            for row in self.call(a, "data")["sessions"]
+            if row["title"] == "Staff overlap"
+        )
+        self.call(
+            a, "assign", {"session_id": first["id"], "user_id": 2, "assigned": True}
+        )
+        error = self.call(
+            a,
+            "assign",
+            {"session_id": other["id"], "user_id": 2, "assigned": True},
+            status=400,
+        )
+        self.assertIn("Staff conflict", error["error"])
+        self.call(
+            a, "assign", {"session_id": first["id"], "user_id": 2, "assigned": False}
+        )
+        self.call(
+            a, "assign", {"session_id": other["id"], "user_id": 2, "assigned": True}
+        )
+        error = self.call(
+            a,
+            "session",
+            dict(fields, id=other["id"], title="Staff overlap", location="guard room"),
+            status=400,
+        )
+        self.assertIn("Room conflict", error["error"])
+        staff = self.login("staff")
+        self.call(staff, "session", dict(fields, title="Forbidden"), status=400)
+
+    def test_login_rate_limit_and_retry_after(self):
+        client = self.client()
+        for i in range(8):
+            self.call(
+                client,
+                "login",
+                {"email": "throttle-probe@example.com", "password": "invalid"},
+                status=400,
+            )
+        request = urllib.request.Request(
+            self.base + "/api/login",
+            data=json.dumps(
+                {"email": "THROTTLE-PROBE@example.com", "password": "invalid"}
+            ).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "X-Forwarded-For": "192.0.2.10",
+            },
+        )
+        with self.assertRaises(urllib.error.HTTPError) as response:
+            client.open(request, timeout=20)
+        with response.exception as error:
+            self.assertEqual(error.code, 429)
+            self.assertTrue(1 <= int(error.headers["Retry-After"]) <= 60)
+        self.assertIsNotNone(self.login("staff"))
+
     def test_waitlist_expiry_and_concurrent_cancellation(self):
         from concurrent.futures import ThreadPoolExecutor
 

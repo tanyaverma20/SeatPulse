@@ -5,6 +5,8 @@ from urllib.parse import urlparse, parse_qs
 from contextlib import contextmanager
 from pathlib import Path
 import threading
+from time import monotonic
+from math import ceil
 from database import Postgres, connect, InvalidDatabaseValue, DatabaseUnavailable
 
 runtime_env = Path(__file__).with_name(".env.runtime")
@@ -124,14 +126,14 @@ def init():
                     "Convention Centre",
                 ),
             ).fetchone()["id"]
-            for title, cap, loc in [
-                ("Future of FinTech", 3, "Hall A"),
-                ("AI in Enterprise", 20, "Hall B"),
-                ("Product Innovation Lab", 15, "Studio C"),
+            for title, cap, loc, start in [
+                ("Future of FinTech", 3, "Hall A", "10:00"),
+                ("AI in Enterprise", 20, "Hall B", "14:00"),
+                ("Product Innovation Lab", 15, "Studio C", "16:00"),
             ]:
                 sid = c.execute(
                     "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?) RETURNING id",
-                    (e, title, day + "T10:00", 60, loc, cap),
+                    (e, title, day + "T" + start, 60, loc, cap),
                 ).fetchone()["id"]
                 c.execute("INSERT INTO assignments VALUES(?,?)", (staff, sid))
                 for i in range(3):
@@ -416,6 +418,93 @@ def scope(u):
     )
 
 
+def schedule_time(value):
+    instant = datetime.fromisoformat(value)
+    return (
+        instant.replace(tzinfo=timezone.utc)
+        if instant.tzinfo is None
+        else instant.astimezone(timezone.utc)
+    )
+
+
+def schedule_conflict(
+    c, sid, event_id, location, start, duration, *, room=True, staff=()
+):
+    start = schedule_time(start)
+    end = start + timedelta(minutes=duration)
+    if room:
+        event = one(c, "SELECT venue FROM events WHERE id=?", (event_id,))
+        require(event, "Event not found")
+        candidates = rows(
+            c,
+            """SELECT s.id,s.title,s.start_time,s.duration
+            FROM sessions s JOIN events e ON e.id=s.event_id
+            WHERE s.id<>? AND s.deleted_at IS NULL
+            AND lower(trim(s.location))=lower(trim(?))
+            AND lower(trim(e.venue))=lower(trim(?))""",
+            (sid, location, event["venue"]),
+        )
+        reject_overlap(candidates, start, end, "Room conflict")
+    for user_id in staff:
+        candidates = rows(
+            c,
+            """SELECT s.id,s.title,s.start_time,s.duration
+            FROM sessions s JOIN assignments a ON a.session_id=s.id
+            WHERE s.id<>? AND s.deleted_at IS NULL AND a.user_id=?""",
+            (sid, user_id),
+        )
+        reject_overlap(candidates, start, end, "Staff conflict")
+
+
+def reject_overlap(candidates, start, end, label):
+    for row in sorted(candidates, key=lambda row: row["id"]):
+        other_start = schedule_time(row["start_time"])
+        other_end = other_start + timedelta(minutes=row["duration"])
+        if start < other_end and other_start < end:
+            raise Error(
+                f"{label}: {row['title']} overlaps ({other_start:%Y-%m-%d %H:%M} to {other_end:%Y-%m-%d %H:%M} UTC)"
+            )
+
+
+class LoginLimiter:
+    """Bounded, single-instance fixed windows. Admission is atomic across threads."""
+
+    def __init__(self, window=60, account_limit=8, peer_limit=120):
+        self.window = window
+        self.account_limit = account_limit
+        self.peer_limit = peer_limit
+        self.buckets = {}
+        self.lock = threading.Lock()
+
+    def admit(self, account, peer):
+        with self.lock:
+            now = monotonic()
+            for key, (_, deadline) in list(self.buckets.items()):
+                if deadline <= now:
+                    del self.buckets[key]
+            keys = (
+                (("account", account), self.account_limit),
+                (("peer", peer), self.peer_limit),
+            )
+            for key, limit in keys:
+                count, deadline = self.buckets.get(key, (0, now + self.window))
+                if count >= limit:
+                    return max(1, ceil(deadline - now))
+            if len(self.buckets) >= 8192:
+                return self.window
+            for key, _ in keys:
+                count, deadline = self.buckets.get(key, (0, now + self.window))
+                self.buckets[key] = (count + 1, deadline)
+            return 0
+
+    def authenticated(self, account):
+        with self.lock:
+            self.buckets.pop(("account", account), None)
+
+
+login_limiter = LoginLimiter()
+
+
 def dispatch(c, u, path, d, method):
     where, p = scope(u)
     org = u["role"] == "organizer"
@@ -627,6 +716,10 @@ def dispatch(c, u, path, d, method):
         "/api/import",
     ]:
         require(org, "Organizer required")
+    if path in ("/api/event", "/api/session", "/api/assign") and isinstance(
+        c, Postgres
+    ):
+        c.execute("SELECT pg_advisory_xact_lock(61721002)")
     if path in ("/api/assign", "/api/dismiss", "/api/reserve", "/api/import"):
         lock_session(c, sid)
     if path == "/api/session" and rid:
@@ -656,12 +749,29 @@ def dispatch(c, u, path, d, method):
             )
             date.fromisoformat(vals[2])
             date.fromisoformat(vals[3])
+            old_venue = (
+                one(c, "SELECT venue FROM events WHERE id=?", (rid,)) if rid else None
+            )
             c.execute(
                 "UPDATE events SET name=?,description=?,start_date=?,end_date=?,venue=? WHERE id=?"
                 if rid
                 else "INSERT INTO events(name,description,start_date,end_date,venue) VALUES(?,?,?,?,?)",
                 vals + ([rid] if rid else []),
             )
+            if old_venue and old_venue["venue"].strip().lower() != vals[4].lower():
+                for item in rows(
+                    c,
+                    "SELECT id,location,start_time,duration FROM sessions WHERE event_id=? AND deleted_at IS NULL",
+                    (rid,),
+                ):
+                    schedule_conflict(
+                        c,
+                        item["id"],
+                        rid,
+                        item["location"],
+                        item["start_time"],
+                        item["duration"],
+                    )
     elif path == "/api/session":
         if d.get("delete"):
             require(
@@ -704,7 +814,48 @@ def dispatch(c, u, path, d, method):
             require(
                 vals[1] and vals[4] and vals[3] > 0 and vals[5] > 0, "Invalid session"
             )
-            datetime.fromisoformat(vals[2])
+            previous = (
+                one(
+                    c,
+                    "SELECT event_id,location,start_time,duration FROM sessions WHERE id=?",
+                    (rid,),
+                )
+                if rid
+                else None
+            )
+            time_changed = not previous or (
+                schedule_time(previous["start_time"]),
+                previous["duration"],
+            ) != (schedule_time(vals[2]), vals[3])
+            room_changed = (
+                not previous
+                or time_changed
+                or (previous["event_id"], previous["location"].strip().lower())
+                != (vals[0], vals[4].lower())
+            )
+            if room_changed or time_changed:
+                staff = (
+                    [
+                        row["user_id"]
+                        for row in rows(
+                            c,
+                            "SELECT user_id FROM assignments WHERE session_id=?",
+                            (rid,),
+                        )
+                    ]
+                    if time_changed
+                    else []
+                )
+                schedule_conflict(
+                    c,
+                    rid,
+                    vals[0],
+                    vals[4],
+                    vals[2],
+                    vals[3],
+                    room=room_changed,
+                    staff=staff,
+                )
             require(
                 not rid or vals[5] >= occupancy(c, rid), "Capacity below occupied seats"
             )
@@ -728,6 +879,24 @@ def dispatch(c, u, path, d, method):
             one(c, "SELECT id FROM users WHERE id=? AND role='staff'", (uid,)),
             "Invalid staff",
         )
+        if d["assigned"] and not one(
+            c, "SELECT 1 FROM assignments WHERE user_id=? AND session_id=?", (uid, sid)
+        ):
+            item = one(
+                c,
+                "SELECT event_id,location,start_time,duration FROM sessions WHERE id=?",
+                (sid,),
+            )
+            schedule_conflict(
+                c,
+                sid,
+                item["event_id"],
+                item["location"],
+                item["start_time"],
+                item["duration"],
+                room=False,
+                staff=(uid,),
+            )
         c.execute(
             "INSERT INTO assignments VALUES(?,?) ON CONFLICT DO NOTHING"
             if d["assigned"]
@@ -804,13 +973,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("POST")
 
-    def reply(self, status, data, typ="application/json", cookie=None):
+    def reply(
+        self, status, data, typ="application/json", cookie=None, retry_after=None
+    ):
         b = (json.dumps(data) if typ == "application/json" else data).encode()
         self.send_response(status)
         self.send_header("Content-Type", typ + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if retry_after is not None:
+            self.send_header("Retry-After", str(retry_after))
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
@@ -855,6 +1028,23 @@ class Handler(BaseHTTPRequestHandler):
                 require(0 < n <= 2_000_000, "Invalid request length")
                 d = json.loads(self.rfile.read(n))
                 require(isinstance(d, dict), "Expected a JSON object")
+            if path == "/api/login" and method == "POST":
+                email = d["email"].lower().strip()
+                require(
+                    len(email) <= 254
+                    and isinstance(d["password"], str)
+                    and len(d["password"]) <= 1024,
+                    "Invalid credentials",
+                )
+                retry = login_limiter.admit(email, self.client_address[0])
+                if retry:
+                    return self.reply(
+                        429,
+                        {
+                            "error": f"Too many sign-in attempts. Try again in {retry} seconds."
+                        },
+                        retry_after=retry,
+                    )
             with db() as c:
                 # Read paths only sweep in session-ID order. Mutations expire the
                 # target after locking it, avoiding cross-session lock inversions.
@@ -864,13 +1054,14 @@ class Handler(BaseHTTPRequestHandler):
                     u = one(
                         c,
                         "SELECT * FROM users WHERE email=?",
-                        (d["email"].lower().strip(),),
+                        (email,),
+                    )
+                    digest = password(
+                        d["password"],
+                        u["salt"] if u else "00000000000000000000000000000000",
                     )
                     require(
-                        u
-                        and hmac.compare_digest(
-                            u["hash"], password(d["password"], u["salt"])
-                        ),
+                        u and hmac.compare_digest(u["hash"], digest),
                         "Invalid credentials",
                     )
                     c.execute("DELETE FROM tokens WHERE expires<=?", (now(),))
@@ -906,6 +1097,8 @@ class Handler(BaseHTTPRequestHandler):
                         cookie = "token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
                     else:
                         result = dispatch(c, u, path, d, method)
+            if path == "/api/login" and method == "POST":
+                login_limiter.authenticated(email)
             if method == "POST":
                 expiry_changed.set()
             self.reply(
