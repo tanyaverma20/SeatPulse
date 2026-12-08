@@ -78,6 +78,7 @@ def run():
                 expect(page.get_by_label("Email", exact=True)).to_be_visible()
                 expect(page.get_by_label("Password", exact=True)).to_be_visible()
                 login("organizer")
+                expect(page.get_by_role("navigation", name="Workspace")).to_be_visible()
                 assert page.evaluate(r"""() => {
                     const lum = c => c.match(/\d+/g).slice(0,3).map(Number).map(n => {
                         const v=n/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
@@ -271,6 +272,10 @@ def run():
                 code = dlg.get_by_label("Manual code").input_value()
                 dlg.get_by_role("button", name="Close").click()
                 page.get_by_role("button", name="Scan pass").click()
+                expect(
+                    page.get_by_role("dialog", name="Check in with PulsePass")
+                ).to_be_visible()
+                expect(dlg.get_by_label("Pass code")).to_be_focused()
                 capture("11-mobile-pulsepass")
                 dlg.get_by_label("Pass code").fill(code)
                 dlg.get_by_role("button", name="Check in", exact=True).click()
