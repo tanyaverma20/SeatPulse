@@ -4,7 +4,20 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from contextlib import contextmanager
 from pathlib import Path
+import threading
+from database import Postgres, connect, InvalidDatabaseValue, DatabaseUnavailable
 
+runtime_env = Path(__file__).with_name(".env.runtime")
+if (
+    "DATABASE_URL" not in os.environ
+    and "DB_PATH" not in os.environ
+    and runtime_env.exists()
+):
+    from dotenv import load_dotenv
+
+    load_dotenv(runtime_env, override=False, interpolate=False)
+DATABASE_URL = os.getenv("DATABASE_URL")
+expiry_changed = threading.Event()
 DB = os.getenv("DB_PATH", "seatpulse.db")
 HOLD = int(os.getenv("HOLD_MINUTES", "30"))
 ACTIVE = ("Reserved", "Confirmed", "Checked In")
@@ -20,6 +33,11 @@ def password(p, s):
 
 @contextmanager
 def db():
+    if DATABASE_URL is not None:
+        with connect(DATABASE_URL) as connection:
+            connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            yield Postgres(connection)
+        return
     c = sqlite3.connect(DB, timeout=20)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
@@ -44,11 +62,16 @@ def one(c, q, p=()):
 
 def init():
     with db() as c:
-        c.executescript(Path(__file__).with_name("schema.sql").read_text())
-        if not any(
-            r["name"] == "deleted_at" for r in c.execute("PRAGMA table_info(sessions)")
-        ):
-            c.execute("ALTER TABLE sessions ADD COLUMN deleted_at TEXT")
+        if isinstance(c, Postgres):
+            # Multiple instances may start against the same empty database.
+            c.execute("SELECT pg_advisory_xact_lock(61721001)")
+        else:
+            c.executescript(Path(__file__).with_name("schema.sql").read_text())
+            if not any(
+                r["name"] == "deleted_at"
+                for r in c.execute("PRAGMA table_info(sessions)")
+            ):
+                c.execute("ALTER TABLE sessions ADD COLUMN deleted_at TEXT")
         for role, email, key in [
             ("organizer", "organizer@seatpulse.demo", "ORGANIZER_PASSWORD"),
             ("staff", "staff@seatpulse.demo", "STAFF_PASSWORD"),
@@ -84,11 +107,13 @@ def init():
         if os.getenv("DEMO_MODE") == "1" and not one(c, "SELECT id FROM events"):
             organizer = one(
                 c, "SELECT id FROM users WHERE email='organizer@seatpulse.demo'"
-            )[0]
-            staff = one(c, "SELECT id FROM users WHERE email='staff@seatpulse.demo'")[0]
+            )["id"]
+            staff = one(c, "SELECT id FROM users WHERE email='staff@seatpulse.demo'")[
+                "id"
+            ]
             day = now()[:10]
             e = c.execute(
-                "INSERT INTO events(name,description,start_date,end_date,venue) VALUES(?,?,?,?,?)",
+                "INSERT INTO events(name,description,start_date,end_date,venue) VALUES(?,?,?,?,?) RETURNING id",
                 (
                     "Nexus Business Summit",
                     "Technology and operations conference",
@@ -96,16 +121,16 @@ def init():
                     day,
                     "Convention Centre",
                 ),
-            ).lastrowid
+            ).fetchone()["id"]
             for title, cap, loc in [
                 ("Future of FinTech", 3, "Hall A"),
                 ("AI in Enterprise", 20, "Hall B"),
                 ("Product Innovation Lab", 15, "Studio C"),
             ]:
                 sid = c.execute(
-                    "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?) RETURNING id",
                     (e, title, day + "T10:00", 60, loc, cap),
-                ).lastrowid
+                ).fetchone()["id"]
                 c.execute("INSERT INTO assignments VALUES(?,?)", (staff, sid))
                 for i in range(3):
                     rid = reserve(
@@ -145,30 +170,53 @@ def occupancy(c, sid):
 
 
 def sync(c, sid):
-    s = one(c, "SELECT capacity,full FROM sessions WHERE id=?", (sid,))
+    s = one(c, "SELECT capacity FROM sessions WHERE id=?", (sid,))
     full = occupancy(c, sid) >= s["capacity"]
     c.execute(
-        "UPDATE sessions SET full=?,dismissed=CASE WHEN full<>? THEN 0 ELSE dismissed END WHERE id=?",
-        (full, full, sid),
+        'UPDATE sessions SET "full"=?,dismissed=CASE WHEN "full"<>? THEN 0 ELSE dismissed END WHERE id=?',
+        (int(full), int(full), sid),
     )
 
 
+def lock_session(c, sid):
+    if isinstance(c, Postgres):
+        c.execute("SELECT id FROM sessions WHERE id=? FOR UPDATE", (sid,)).fetchone()
+
+
+def expire_session(c, sid):
+    # Caller holds the session lock. RETURNING identifies exactly the rows changed.
+    changed = c.execute(
+        "UPDATE registrations SET status='Expired' WHERE session_id=? "
+        "AND status='Reserved' AND expires_at<=? RETURNING id",
+        (sid, now()),
+    ).fetchall()
+    for row in changed:
+        audit(c, row["id"], "Reserved", "Expired", None)
+    if changed:
+        sync(c, sid)
+
+
 def expire(c):
-    for r in rows(
+    due = rows(
         c,
-        "SELECT id,session_id FROM registrations WHERE status='Reserved' AND expires_at<=?",
+        "SELECT DISTINCT session_id FROM registrations "
+        "WHERE status='Reserved' AND expires_at<=? ORDER BY session_id",
         (now(),),
-    ):
-        c.execute("UPDATE registrations SET status='Expired' WHERE id=?", (r["id"],))
-        audit(c, r["id"], "Reserved", "Expired", None)
-        sync(c, r["session_id"])
+    )
+    for row in due:
+        lock_session(c, row["session_id"])
+        expire_session(c, row["session_id"])
 
 
 def reserve(c, sid, name, email, actor):
+    lock_session(c, sid)
+    expire_session(c, sid)
     name = name.strip()
     email = email.strip().lower()
     require(
-        name and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email),
+        name
+        and "\x00" not in name + email
+        and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email),
         "Invalid name or email",
     )
     require(
@@ -188,9 +236,9 @@ def reserve(c, sid, name, email, actor):
         timespec="seconds"
     )
     rid = c.execute(
-        "INSERT INTO registrations(session_id,name,email,status,reserved_at,expires_at) VALUES(?,?,?,'Reserved',?,?)",
+        "INSERT INTO registrations(session_id,name,email,status,reserved_at,expires_at) VALUES(?,?,?,'Reserved',?,?) RETURNING id",
         (sid, name, email, t, expiry),
-    ).lastrowid
+    ).fetchone()["id"]
     audit(c, rid, None, "Reserved", actor)
     sync(c, sid)
     return rid
@@ -199,7 +247,9 @@ def reserve(c, sid, name, email, actor):
 def transition(c, rid, target, actor):
     r = one(c, "SELECT * FROM registrations WHERE id=?", (rid,))
     require(r, "Registration not found")
-    old = r["status"]
+    lock_session(c, r["session_id"])
+    expire_session(c, r["session_id"])
+    old = one(c, "SELECT status FROM registrations WHERE id=?", (rid,))["status"]
     require(
         target
         in {
@@ -287,7 +337,7 @@ def dispatch(c, u, path, d, method):
         start = (datetime.now(timezone.utc) - timedelta(days=13)).date().isoformat()
         hist = rows(
             c,
-            f"SELECT substr(h.at,1,10) day,h.new_status,count(*) count FROM history h JOIN registrations r ON r.id=h.registration_id JOIN sessions s ON s.id=r.session_id WHERE {active_where} AND h.at>=? GROUP BY day,h.new_status",
+            f"SELECT substr(h.at,1,10) AS day,h.new_status,count(*) count FROM history h JOIN registrations r ON r.id=h.registration_id JOIN sessions s ON s.id=r.session_id WHERE {active_where} AND h.at>=? GROUP BY day,h.new_status",
             p + [start],
         )
         trend = [
@@ -347,7 +397,7 @@ def dispatch(c, u, path, d, method):
                 w.append(col + "=?")
                 args.append(d[key])
         if d.get("q"):
-            w.append("(r.name LIKE ? OR r.email LIKE ?)")
+            w.append("(LOWER(r.name) LIKE LOWER(?) OR LOWER(r.email) LIKE LOWER(?))")
             args.extend(["%" + d["q"] + "%"] * 2)
         base = (
             " FROM registrations r JOIN sessions s ON s.id=r.session_id WHERE "
@@ -408,6 +458,11 @@ def dispatch(c, u, path, d, method):
         "/api/import",
     ]:
         require(org, "Organizer required")
+    if path in ("/api/assign", "/api/dismiss", "/api/reserve", "/api/import"):
+        lock_session(c, sid)
+    if path == "/api/session" and rid:
+        lock_session(c, rid)
+        expire_session(c, rid)
     if path == "/api/event":
         if rid:
             require(
@@ -455,7 +510,7 @@ def dispatch(c, u, path, d, method):
             ):
                 transition(c, r["id"], "Cancelled", u["id"])
             c.execute(
-                "UPDATE sessions SET deleted_at=?,full=0,dismissed=0 WHERE id=?",
+                'UPDATE sessions SET deleted_at=?,"full"=0,dismissed=0 WHERE id=?',
                 (now(), rid),
             )
             c.execute("DELETE FROM assignments WHERE session_id=?", (rid,))
@@ -487,10 +542,10 @@ def dispatch(c, u, path, d, method):
             cur = c.execute(
                 "UPDATE sessions SET event_id=?,title=?,start_time=?,duration=?,location=?,capacity=? WHERE id=?"
                 if rid
-                else "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?)",
+                else "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?) RETURNING id",
                 vals + ([rid] if rid else []),
             )
-            sync(c, rid or cur.lastrowid)
+            sync(c, rid or cur.fetchone()["id"])
     elif path == "/api/assign":
         require(
             one(c, "SELECT id FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)),
@@ -503,19 +558,21 @@ def dispatch(c, u, path, d, method):
             "Invalid staff",
         )
         c.execute(
-            "INSERT OR IGNORE INTO assignments VALUES(?,?)"
+            "INSERT INTO assignments VALUES(?,?) ON CONFLICT DO NOTHING"
             if d["assigned"]
             else "DELETE FROM assignments WHERE user_id=? AND session_id=?",
             (uid, sid),
         )
     elif path == "/api/dismiss":
-        c.execute("UPDATE sessions SET dismissed=1 WHERE id=? AND full=1", (sid,))
+        expire_session(c, sid)
+        c.execute('UPDATE sessions SET dismissed=1 WHERE id=? AND "full"=1', (sid,))
     elif path == "/api/reserve":
         allowed(c, u, sid)
         return {"id": reserve(c, sid, d["name"], d["email"], u["id"])}
     elif path in ["/api/transition", "/api/note"]:
         r = one(c, "SELECT * FROM registrations WHERE id=?", (rid,))
         require(r, "Not found")
+        lock_session(c, r["session_id"])
         allowed(c, u, r["session_id"])
         if path.endswith("note"):
             require(d["note"].strip(), "Empty note")
@@ -614,7 +671,10 @@ class Handler(BaseHTTPRequestHandler):
                 d = json.loads(self.rfile.read(n))
                 require(isinstance(d, dict), "Expected a JSON object")
             with db() as c:
-                expire(c)
+                # Read paths only sweep in session-ID order. Mutations expire the
+                # target after locking it, avoiding cross-session lock inversions.
+                if method == "GET":
+                    expire(c)
                 if path == "/api/login" and method == "POST":
                     u = one(
                         c,
@@ -661,36 +721,52 @@ class Handler(BaseHTTPRequestHandler):
                         cookie = "token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
                     else:
                         result = dispatch(c, u, path, d, method)
+            if path in ("/api/import", "/api/reserve"):
+                expiry_changed.set()
             self.reply(
                 200,
                 result,
                 "text/csv" if path == "/api/export" else "application/json",
                 cookie,
             )
-        except (AttributeError, OverflowError, csv.Error):
+        except DatabaseUnavailable:
+            self.reply(503, {"error": "Database temporarily unavailable"})
+        except (InvalidDatabaseValue, AttributeError, OverflowError, csv.Error):
             self.reply(400, {"error": "Invalid field value"})
         except (Error, ValueError, KeyError, TypeError, sqlite3.IntegrityError) as e:
             self.reply(400, {"error": str(e)})
         except Exception as e:
-            print(repr(e), flush=True)
+            print(type(e).__name__, flush=True)
             self.reply(500, {"error": "Unexpected server error"})
 
 
 def worker():
-    import time
-
     while True:
+        expiry_changed.clear()
         try:
             with db() as c:
                 expire(c)
-        except Exception as e:
-            print("Expiry worker:", e, flush=True)
-        time.sleep(15)
+                deadline = one(
+                    c,
+                    "SELECT min(expires_at) AS deadline FROM registrations WHERE status='Reserved'",
+                )["deadline"]
+            delay = (
+                None
+                if not deadline
+                else max(
+                    0,
+                    (
+                        datetime.fromisoformat(deadline) - datetime.now(timezone.utc)
+                    ).total_seconds(),
+                )
+            )
+        except Exception as error:
+            print("Expiry worker:", type(error).__name__, flush=True)
+            delay = 15
+        expiry_changed.wait(delay)
 
 
 if __name__ == "__main__":
-    import threading
-
     init()
     threading.Thread(target=worker, daemon=True).start()
     ThreadingHTTPServer(

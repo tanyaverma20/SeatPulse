@@ -3,3 +3,7 @@
 !index.html
 !schema.sql
 !Dockerfile
+
+!database.py
+!schema.postgres.sql
+!requirements.txt

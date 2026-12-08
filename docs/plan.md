@@ -24,3 +24,7 @@ The final Python run passed eleven tests, including a server restart and a four-
 ## Hosted handoff
 
 The candidate subsequently verified both roles, seeded dashboard data, occupancy indicators and role-specific controls on the public Render deployment. The public Git repository contains the incremental implementation history on main. The ten numbered requirements and the hosted observations are mapped in [the submission](../SUBMISSION.md). The database proposal was deferred so the verified deployment remains available for assessment. A cloud backup and restore exercise is still outstanding. Actual hours and personal reflections are reserved for the candidate.
+
+## PostgreSQL development branch verification
+
+Work proceeded from transaction boundaries to schema and privileges, then to the API, browser and restart checks. The local PostgreSQL run verified a seeded database, the ten-goal HTTP workflow, the expiry/refill race, six simultaneous requests for one seat, rollback of an invalid audit insert, denied history mutation and worker expiry without HTTP traffic. The application restart retained a timeline. A separate database-server restart retained a committed registration. Sixteen automated tests passed, followed by successful browser workflows on both backends. These tests used disposable databases. Cloud verification requires access to the requested Neon organization and a separate Render preview.
