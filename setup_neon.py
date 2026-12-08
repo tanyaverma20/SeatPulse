@@ -11,10 +11,10 @@ from database import connect
 ROOT = Path(__file__).resolve().parent
 
 
-def provision(owner_url, runtime_file):
+def provision(owner_url, runtime_file, *, database="seatpulse_dev"):
     # Preserve Neon's endpoint and TLS options when selecting the dedicated database.
     parts = urlsplit(owner_url)
-    target = parts._replace(path="/seatpulse_dev")
+    target = parts._replace(path=f"/{database}")
     password = secrets.token_urlsafe(36)
     host = parts.netloc.rsplit("@", 1)[-1]
     runtime_url = urlunsplit(target._replace(netloc=f"seatpulse_app:{password}@{host}"))
@@ -26,7 +26,7 @@ def provision(owner_url, runtime_file):
         if owner.execute("SELECT to_regclass('public.users') AS existing").fetchone()[
             "existing"
         ]:
-            raise RuntimeError("Use an empty seatpulse_dev database")
+            raise RuntimeError("Use an empty SeatPulse database")
         owner.execute(
             sql.SQL(
                 "CREATE ROLE seatpulse_app LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD {}"

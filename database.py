@@ -28,6 +28,7 @@ class Postgres:
 
 
 def connect(url):
+    import certifi
     import psycopg
     from psycopg.rows import dict_row
 
@@ -44,7 +45,7 @@ def connect(url):
         if local
         else {
             "sslmode": "verify-full",
-            "sslrootcert": "system",
+            "sslrootcert": certifi.where(),
             "channel_binding": "require",
         }
     )

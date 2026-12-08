@@ -63,7 +63,7 @@ class HttpTests(unittest.TestCase):
             headers={"Content-Type": "application/json"} if data is not None else {},
         )
         try:
-            response = client.open(req, timeout=5)
+            response = client.open(req, timeout=60 if self.postgres_url else 5)
         except urllib.error.HTTPError as e:
             response = e
         with response:
