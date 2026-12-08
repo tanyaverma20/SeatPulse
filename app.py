@@ -282,10 +282,8 @@ def dispatch(c, u, path, d, method):
             p,
         )
         today = now()[:10]
-        week = (
-            date.fromisoformat(today)
-            - timedelta(days=date.fromisoformat(today).weekday())
-        ).isoformat()
+        report_date = date.fromisoformat(today)
+        week = (report_date - timedelta(days=report_date.weekday())).isoformat()
         start = (datetime.now(timezone.utc) - timedelta(days=13)).date().isoformat()
         hist = rows(
             c,
@@ -362,6 +360,7 @@ def dispatch(c, u, path, d, method):
         }.get(d.get("sort"), "r.reserved_at")
         page = max(1, int(d.get("page", 1)))
         total = one(c, "SELECT count(*) n" + base, args)["n"]
+        page = min(page, max(1, (total + 14) // 15))
         return {
             "items": rows(
                 c,
@@ -497,6 +496,7 @@ def dispatch(c, u, path, d, method):
             one(c, "SELECT id FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)),
             "Session not found",
         )
+        require(isinstance(d.get("assigned"), bool), "Expected an assignment flag")
         uid = int(d["user_id"])
         require(
             one(c, "SELECT id FROM users WHERE id=? AND role='staff'", (uid,)),
@@ -537,6 +537,10 @@ def dispatch(c, u, path, d, method):
         require(
             reader.fieldnames and {"name", "email"} <= set(reader.fieldnames),
             "CSV needs name,email headers",
+        )
+        require(
+            len(set(reader.fieldnames)) == len(reader.fieldnames),
+            "Duplicate CSV header",
         )
         for i, r in enumerate(reader, 2):
             try:
@@ -624,6 +628,7 @@ class Handler(BaseHTTPRequestHandler):
                         ),
                         "Invalid credentials",
                     )
+                    c.execute("DELETE FROM tokens WHERE expires<=?", (now(),))
                     token = secrets.token_urlsafe(32)
                     c.execute(
                         "INSERT INTO tokens VALUES(?,?,?)",
