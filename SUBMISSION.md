@@ -46,6 +46,6 @@ A durable PostgreSQL design and its acceptance criteria are documented for a lat
 
 | Prompt | Candidate response |
 |---|---|
-| How much time did you actually spend? | |
-| What would you do next with another 12 hours? | |
-| What are you least happy with, and why? | |
+| How much time did you actually spend? | Not yet confirmed by the candidate; the 12-hour brief is a budget, not a measured total. |
+| What would you do next with another 12 hours? | Prioritize durable PostgreSQL storage, preserve transactional capacity checks and immutable audit history, verify backup and recovery, and load-test concurrent check-in and registration workflows. Explore an automated waitlist once reliability is established. |
+| What are you least happy with, and why? | The ephemeral SQLite filesystem on Render Free is the main reliability limitation. Local transaction and process-restart tests passed, but hosted records may be lost during infrastructure restarts. The tested deployment was retained rather than introducing an unverified migration. |
