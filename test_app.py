@@ -32,4 +32,13 @@ class CoreTests(unittest.TestCase):
  def test_csv(self):
   with app.db() as c:
    u=app.one(c,'SELECT * FROM users WHERE id=1'); r=app.dispatch(c,u,'/api/import',{'session_id':2,'csv':'name,email\nA,a@example.com\nB,wrong\nC,a@example.com\nD,d@example.com'},'POST'); self.assertEqual([x['result'] for x in r],['Created','Invalid','Duplicate','Created'])
+ def test_session_edit_and_many_to_many(self):
+  with app.db() as c:
+   u=app.one(c,'SELECT * FROM users WHERE id=1'); staff=app.one(c,'SELECT * FROM users WHERE id=2')
+   uid=c.execute("INSERT INTO users(email,role,salt,hash) VALUES('other@example.com','staff','salt','hash')").lastrowid
+   app.dispatch(c,u,'/api/assign',{'session_id':1,'user_id':uid,'assigned':True},'POST'); self.assertEqual(app.one(c,'SELECT count(*) FROM assignments WHERE session_id=1')[0],2)
+   self.assertEqual(len(app.dispatch(c,staff,'/api/data',{},'GET')['sessions']),3)
+   edit={'id':1,'event_id':1,'title':'Renamed','start_time':'2026-12-08T11:00','duration':75,'location':'New Room','capacity':4}
+   app.dispatch(c,u,'/api/session',edit,'POST'); self.assertEqual(app.one(c,'SELECT title FROM sessions WHERE id=1')[0],'Renamed');self.assertEqual(app.one(c,'SELECT full FROM sessions WHERE id=1')[0],0)
+   with self.assertRaises(app.Error): app.dispatch(c,u,'/api/session',{**edit,'capacity':2},'POST')
 if __name__=='__main__':unittest.main()

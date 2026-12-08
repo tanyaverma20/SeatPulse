@@ -1,11 +1,11 @@
-# Submission — SeatPulse (draft; update after verification)
+# Submission — SeatPulse
 
-## Links
+## Links (candidate must complete)
 - GitHub repository: NOT PUBLISHED
 - Live application: NOT DEPLOYED
 
 ## Notes for reviewer
-The supplied Render blueprint is a demonstration configuration; free service storage may be ephemeral and the service may sleep. Local verification uses Python 3.11+ and `DEMO_MODE=1`. Deployment and browser end-to-end checks are outstanding. No live URL has been verified.
+All ten required goals are implemented locally. Seven automated tests passed, including an HTTP acceptance workflow covering all ten goals and database persistence across a server restart. Direct browser navigation was blocked in the assistant environment, so the optional Chromium workflow and hosted deployment are not yet verified. The Render free fallback may sleep and may lose data if its filesystem is replaced; the Docker Compose alternative uses a named volume on a persistent single host. Free-tier eligibility and public HTTPS must be verified before submitting. Use synthetic data only.
 
 ## Demo credentials
 | Role | Email | Password |
@@ -13,7 +13,7 @@ The supplied Render blueprint is a demonstration configuration; free service sto
 | Organizer | organizer@seatpulse.demo | DemoSeat!2026 |
 | Check-in staff | staff@seatpulse.demo | DemoSeat!2026 |
 
-These are intentionally public demo-only credentials, enabled explicitly by DEMO_MODE. Non-demo passwords come from environment variables.
+These intentionally public credentials are available only when DEMO_MODE=1 is explicitly enabled. Non-demo passwords come from environment variables.
 
 ## Stack
 | Layer | What | Why |
@@ -21,27 +21,30 @@ These are intentionally public demo-only credentials, enabled explicitly by DEMO
 | Frontend | HTML/CSS/JavaScript | Single-origin, no build tool |
 | Backend | Python standard library | Small dependency-free API |
 | Database | SQLite | Transactional single-instance demo |
-| Hosting | Render blueprint (unverified) | Simple container deployment |
+| Hosting | Docker Compose or Render configuration (not deployed) | Simple deployment; persistence requires suitable storage |
+| Testing | unittest, HTTP acceptance, optional Playwright | Business invariants and UI workflow |
 
 ## Goal checklist
-| # | Goal | Status | Notes |
+| # | Goal | Status | Evidence |
 |---|---|---|---|
-|1|Accounts and roles|Partial|Implemented; core authorization tested; browser login flow needs verification|
-|2|Events|Partial|Create/edit/archive/restore implemented; some aggregate/alert views include archived events|
-|3|Sessions|Partial|CRUD implemented; deletion restricted to empty sessions to retain audit history|
-|4|Lifecycle|Done locally|Race, expiry and illegal transition tests pass|
-|5|Assignment|Partial|Many-to-many implemented; access scope tested; UI needs verification|
-|6|Finding registrations|Partial|Server search/filter/sort/pagination implemented; integration tests pending|
-|7|Bulk operations|Partial|Mixed import tested; export browser flow pending|
-|8|Dashboard|Partial|Metrics, status/session breakdown and 14-day chart implemented; visual verification pending|
-|9|History|Done locally|Append-only records and deletion protection tested|
-|10|Alerts|Done locally|Dismiss/cancel/refill behavior tested|
+|1|Accounts and roles|Implemented; local API verified|Login, session cookie, staff mutation denied, logout|
+|2|Events|Implemented; local API verified|Create/edit/archive/restore and default hiding|
+|3|Sessions|Implemented; local API verified|Creation and logical deletion preserving history; edit path implemented|
+|4|Lifecycle|Implemented; local API verified|Race, expiry, illegal transitions, capacity and cancellation|
+|5|Assignment|Implemented; local API verified|Assign/remove and staff scope|
+|6|Finding registrations|Implemented; local API verified|Search/filter/sort/pagination and total|
+|7|Bulk operations|Implemented; local API verified|Mixed CSV, duplicate, capacity rejection and export|
+|8|Dashboard|Implemented; local API verified|14-day series, active-event metrics, status breakdown|
+|9|History|Implemented; local API verified|Timeline, notes, immutable triggers and deletion retention|
+|10|Alerts|Implemented; local API verified|Dismiss, free seat and refill; archived alerts excluded|
+
+Browser and live deployment verification remain pending for the entire application. See `RUN.md` and CI workflow.
 
 ## How much time did you actually spend?
-Candidate to enter actual time after reviewing and completing the project. No fabricated time log.
+Candidate must enter actual time after reviewing, testing and deploying. No personal time has been fabricated.
 
 ## What would you do next, with another 12 hours?
-Durable PostgreSQL hosting, comprehensive browser and API tests, stronger auth and rate limiting, then QR check-in.
+Draft for review: verify durable public hosting, use a production HTTP server, add authentication rate limiting, broaden browser coverage, then consider QR check-in.
 
 ## What are you least happy with, and why?
-Draft technical assessment: SQLite serializes all API operations, the demo hosting is not durable, and the HTTP server is deliberately minimal. Candidate should replace or expand this with their own verified assessment.
+Draft for review: SQLite serializes API transactions, the free Render fallback is not durable, and the minimal HTTP server is not designed for large public traffic. The candidate should replace or expand this with their own verified assessment.

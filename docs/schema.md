@@ -5,13 +5,13 @@ SQLite types below match schema.sql; timestamps are ISO text, UTC for generated 
 - users: id INTEGER PK, email TEXT UNIQUE, role TEXT CHECK, salt TEXT, hash TEXT.
 - tokens: token TEXT PK, user_id INTEGER FK, expires TEXT.
 - events: id INTEGER PK, name/description/start_date/end_date/venue TEXT, archived INTEGER flag.
-- sessions: id INTEGER PK, event_id INTEGER FK, title/start_time/location TEXT, duration/capacity INTEGER positive, full/dismissed INTEGER flags.
+- sessions: id INTEGER PK, event_id INTEGER FK, title/start_time/location TEXT, duration/capacity INTEGER positive, full/dismissed INTEGER flags, deleted_at nullable TEXT.
 - assignments: user_id/session_id INTEGER FKs, composite PK.
 - registrations: id INTEGER PK, session_id INTEGER FK, name/email/status/reserved_at/expires_at TEXT; unique (session_id,email); status CHECK.
 - history: id INTEGER PK, registration_id INTEGER FK, old_status/new_status TEXT nullable, actor_id INTEGER nullable FK, note/at TEXT. Null actor means system. Triggers reject updates and deletes.
 
 One event has many sessions; one session has many registrations; one registration has many history entries; one user has many tokens and can author many history entries. Staff and sessions have a many-to-many assignment relation.
 
-Database constraints enforce identity, references, valid status and positive capacity. Application enforces role, legal transitions, input validity and occupancy inside an exclusive writer transaction. full/dismissed are deliberately denormalized to track alert episodes. No stored occupancy counter, avoiding drift. Deleting a session with registrations is blocked to preserve audit history.
+Database constraints enforce identity, references, valid status and positive capacity. Application enforces role, legal transitions, input validity and occupancy inside an exclusive writer transaction. full/dismissed are deliberately denormalized to track alert episodes. No stored occupancy counter, avoiding drift. Session deletion is logical: deleted_at hides the session, cancels open registrations with audit entries, and removes staff assignments; checked-in and terminal registrations remain available to organizers through an explicit session filter. Existing SQLite databases gain the nullable column on startup.
 
 At 100x scale SQLite's single writer (even reads use BEGIN IMMEDIATE), the expiry scan, per-session queries and substring search would become bottlenecks. Move to PostgreSQL, lock a single session row per mutation, index expiry and search paths, batch aggregates, and use a durable background scheduler. Audit actor identity is referenced rather than copied; user emails currently cannot be changed.
