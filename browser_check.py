@@ -197,6 +197,25 @@ def run():
                         "document.documentElement.scrollWidth <= innerWidth"
                     ), view_name
                     capture("mobile-" + view_name)
+                card.get_by_role("button", name="Attendees").click()
+                page.get_by_label("Search attendee name or email").fill(
+                    "second@example.com"
+                )
+                page.get_by_role("button", name="Apply").click()
+                expect(page.locator("tbody tr")).to_have_count(1)
+                page.get_by_role("button", name="Cancelled", exact=True).click()
+                expect(page.locator("tbody .pill")).to_have_text("Cancelled")
+                nav("Events")
+                card.get_by_role("button", name="Reserve seat").click()
+                dlg.get_by_label("Attendee name").fill("Door guest")
+                dlg.get_by_label("Attendee email").fill("walkin@example.com")
+                dlg.get_by_role("button", name="Save").click()
+                expect(dlg).not_to_be_visible()
+                card.get_by_role("button", name="Attendees").click()
+                guest = page.locator("tbody tr").filter(has_text="walkin@example.com")
+                guest.get_by_role("button", name="Confirmed", exact=True).click()
+                guest.get_by_role("button", name="Checked In", exact=True).click()
+                expect(guest.locator(".pill")).to_have_text("Checked In")
                 assert not errors, errors
                 browser.close()
                 print(
