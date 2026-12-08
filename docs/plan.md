@@ -40,3 +40,7 @@ The branch prioritizes SmartQueue and PulsePass, then adds operational metrics a
 ## Excellence production cutover
 
 After release approval, the production backup was encrypted and restore-tested. The additive schema was applied and the merged revision deployed manually. See the [hosted smoke results](../SUBMISSION.md#seatpulse-excellence-production-release).
+
+## Final reliability audit
+
+The audit branch verified local and isolated Neon behavior and collected a bounded production read sample. Physical-device QR and screen-reader testing, release approval and any deployment remain separate. The candidate's confirmed time entry was preserved.

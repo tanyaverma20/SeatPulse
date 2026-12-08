@@ -64,3 +64,7 @@ On December 8, 2026, the existing Render Free service deployed revision `5f462c8
 - Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera check remains pending.
 
 Render and Neon remained on free tiers. No paid resources were purchased. See the [product walkthrough](PRODUCT.md) for release and camera checks.
+
+## Reliability audit candidate
+
+The separate audit branch passed 29 local automated checks, both desktop/mobile browser regressions, three focused isolated Neon checks and the simulated camera suite. Axe reported zero tagged violations in 58 tested states. The published live release remains the verified Excellence build. See the [audit report](docs/reliability-audit.md) for performance results and remaining physical-camera and accessibility checks.
