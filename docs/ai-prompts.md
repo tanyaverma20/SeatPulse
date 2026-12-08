@@ -540,3 +540,21 @@ Do not introduce any additional features. Preserve the verified application and 
 ```
 
 Codex verified CI and the Render rollback target, encrypted and restore-checked a production snapshot, applied the additive schema, merged PR #2 and deployed manually. The first smoke attempt stopped at a missing import in the local harness. Codex fixed it, archived the synthetic setup event and completed the hosted checks. Production evidence and the remaining phone-camera check are recorded in the submission and product guide.
+
+## Final documentation consistency review
+
+```text
+Perform a final documentation-only consistency review.
+
+Update the candidate reflections in SUBMISSION.md to reflect the completed SmartQueue implementation and successful backup restoration.
+
+For another 12 hours, focus on sustained-load testing, external waitlist notifications, broader accessibility verification and multi-device QR compatibility.
+
+For the least satisfactory aspect, discuss free-tier cold starts and dependence on browser support for physical-camera QR scanning.
+
+Preserve the actual time entry unless I confirm additional time spent. Update outdated hosting limitations, include the latest 27 local and 10 isolated Neon checks, and record this prompt in the AI usage log.
+
+Commit and push documentation changes only. Do not modify the application or redeploy it.
+```
+
+Codex updated the candidate reflections and reconciled the verification and hosting notes with the recorded release evidence. The confirmed time entry was preserved.

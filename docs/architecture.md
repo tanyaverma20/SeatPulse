@@ -12,7 +12,7 @@ Cancellation, check-in, session deletion, capacity edits and assignment changes 
 
 Dashboard metrics and history use UTC. “Expired this week” starts on Monday at 00:00 UTC. The chart spans today and the preceding thirteen UTC dates, including zero-count days. The default operating views exclude archived events and deleted sessions. An explicit directory session filter lets an organizer inspect preserved records.
 
-The assignment scope covers event operations. QR codes, waitlists, reminders, public self-service registration and payments were left out. Backup restoration and behavior under sustained load remain unverified.
+The live release includes QR passes and an automated waitlist. External notifications, public self-service registration and payments remain outside the assignment scope. The production backup restored successfully in an isolated PostgreSQL instance. Behavior under sustained production load remains unverified.
 
 ## Live enhancement workflows
 

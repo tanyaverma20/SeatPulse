@@ -23,7 +23,7 @@ The final Python run passed eleven tests, including a server restart and a four-
 
 ## Hosted handoff
 
-The candidate subsequently verified both roles, seeded dashboard data, occupancy indicators and role-specific controls on the public Render deployment. The public Git repository contains the incremental implementation history on main. The ten numbered requirements and the hosted observations are mapped in [the submission](../SUBMISSION.md). The PostgreSQL cutover followed this initial hosted review. A cloud backup and restore exercise is still outstanding.
+The candidate subsequently verified both roles, seeded dashboard data, occupancy indicators and role-specific controls on the public Render deployment. The public Git repository contains the incremental implementation history on main. The ten numbered requirements and the hosted observations are mapped in [the submission](../SUBMISSION.md). The PostgreSQL cutover followed this initial hosted review. The Excellence cutover later verified a restore of the encrypted production backup into a temporary PostgreSQL instance.
 
 ## PostgreSQL development branch verification
 
