@@ -3,9 +3,9 @@
 
 SeatPulse is an operations workspace for events with limited-capacity sessions. Organizers manage schedules, capacity, assignments and the attendee directory. Assigned staff handle reservations and admission at the door. Both roles see the same reservation and audit records.
 
-The [live assignment submission](https://seatpulse-demo.onrender.com) is the verified release on Render and Neon. This walkthrough covers the enhancement branch. Run that branch locally to see SmartQueue, PulsePass, PulseIQ and ConflictGuard.
+The [live assignment submission](https://seatpulse-demo.onrender.com) is the verified release on Render and Neon. The live release includes SmartQueue, PulsePass, PulseIQ and ConflictGuard. You can also run it locally with synthetic data.
 
-## Run the branch locally
+## Run locally
 
 Install Python 3.11+ and run the following from the repository root. Use an explicit disposable database path so a workstation with a production environment file cannot accidentally test against production.
 
@@ -70,7 +70,7 @@ Local SQLite initializes its schema on startup. The hosted rollout requires the 
 4. Deploy the approved revision. Confirm health and readiness, sign in as both roles, then test a synthetic booking, queue offer, manual pass redemption and a schedule conflict. Check that the timeline survives a restart before reopening writes.
 5. If the release fails, redeploy the previous known-good revision with its existing settings. The additive tables can remain in place. The previous revision does not process waitlists or passes, so reconcile outstanding queue entries and issued passes before resuming admissions. Restore a backup into a separate database if data recovery is required. Reconcile writes since the backup before switching the service to the restored database.
 
-Only the isolated release rehearsal has been run for this branch.
+Production followed this procedure. A seven-table logical snapshot was encrypted with Windows DPAPI and restored into temporary password-protected PostgreSQL. The restore matched all rows and five identity sequences. The owner applied the verified additive schema in a transaction and preserved the restricted runtime privileges.
 
 ## Verification
 
@@ -87,8 +87,19 @@ Camera scanning depends on browser support and permissions. Manual entry is alwa
 
 ## Physical-camera check
 
-1. Open the enhancement build on an HTTPS preview on a phone whose browser supports BarcodeDetector. A phone visiting a plain HTTP LAN address may not have camera access.
+1. Open [live SeatPulse](https://seatpulse-demo.onrender.com) on HTTPS on a phone whose browser supports BarcodeDetector. A phone visiting a plain HTTP LAN address may not have camera access.
 2. As organizer, confirm a synthetic attendee in a session assigned to the demo staff user. Open **Issue pass** and display the QR on another screen.
 3. On the phone, sign in as the assigned staff user. Open **Registrations → Scan pass → Use camera**, grant permission, and point the camera at the QR. Verify that the code is captured and the camera stops.
 4. Select **Check in**. Verify the registration and its timeline. Scan the same QR again and confirm it is rejected. Open the scanner again, dismiss it with **Close**, and verify the camera indicator turns off.
 5. Repeat with camera permission denied. Enter the code for a different confirmed synthetic attendee manually and verify admission.
+
+## Production release evidence
+
+On December 8, 2026, the existing Render Free service deployed revision `5f462c8` after PR #2 merged. Auto-Deploy was off. Both `/health` and `/ready` returned HTTP 200.
+
+- Both demo roles signed in. Anonymous access and unassigned staff actions were refused.
+- A cancellation promoted the first waiting attendee and reactivated the capacity alert. Assigned staff confirmed the booking and used the manual PulsePass form in a 390 px mobile browser. Invalid codes and replay were rejected, and the audit timeline retained the check-in and note.
+- PulseIQ reflected the cancellation and waitlist conversion. ConflictGuard rejected room and staff overlaps. Hosted checks also covered event edit, archive and restore, session edit and logical deletion of a new empty fixture, assignments, directory filters, mixed CSV import and export, and the dashboard.
+- Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera check remains pending.
+
+The rollback target is Render deploy `dep-dcbvp040916s73e7tjdg` at `394359c`. The Excellence deploy is `dep-dcc0kstg1s2s73avatvg`.

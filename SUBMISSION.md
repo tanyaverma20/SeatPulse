@@ -54,6 +54,13 @@ Render Free spins down after inactivity, so the first request may take about a m
 | What would you do next with another 12 hours? | Verify PostgreSQL backup and recovery and load-test concurrent check-in and registration workflows. Explore an automated waitlist once reliability is established. |
 | What are you least happy with, and why? | The free web service can still have a cold start. Hosted records survived a redeploy, and a backup restore exercise remains outstanding. |
 
-## Optional enhancements on the review branch
+## SeatPulse Excellence production release
 
-The `feature/seatpulse-excellence` branch adds SmartQueue, PulsePass, PulseIQ and ConflictGuard. It also adds login throttling and targeted keyboard and mobile refinements. All 27 local checks passed across SQLite and PostgreSQL, including the original ten-goal workflow. An isolated Neon rehearsal preserved existing rows through two schema applications and passed all ten cloud checks across the initial run and targeted rerun. The live link above points to the independently verified production release. See the separate [product overview and walkthrough](PRODUCT.md) for branch setup, evidence and limitations.
+On December 8, 2026, the existing Render Free service deployed revision `5f462c8` after PR #2 merged. Auto-Deploy was off. Both `/health` and `/ready` returned HTTP 200.
+
+- Both demo roles signed in. Anonymous access and unassigned staff actions were refused.
+- A cancellation promoted the first waiting attendee and reactivated the capacity alert. Assigned staff confirmed the booking and used the manual PulsePass form in a 390 px mobile browser. Invalid codes and replay were rejected, and the audit timeline retained the check-in and note.
+- PulseIQ reflected the cancellation and waitlist conversion. ConflictGuard rejected room and staff overlaps. Hosted checks also covered event edit, archive and restore, session edit and logical deletion of a new empty fixture, assignments, directory filters, mixed CSV import and export, and the dashboard.
+- Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera check remains pending.
+
+Render and Neon remained on free tiers. No paid resources were purchased. See the [product walkthrough](PRODUCT.md) for release and camera checks.

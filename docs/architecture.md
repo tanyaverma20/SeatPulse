@@ -14,7 +14,7 @@ Dashboard metrics and history use UTC. “Expired this week” starts on Monday 
 
 The assignment scope covers event operations. QR codes, waitlists, reminders, public self-service registration and payments were left out. Backup restoration and behavior under sustained load remain unverified.
 
-## Enhancement branch
+## Live enhancement workflows
 
 SmartQueue and PulsePass reuse the PostgreSQL session lock and SQLite write transaction. SmartQueue converts the first waiting entry into a normal timed reservation in the same transaction that releases a seat. PulsePass checks the current digest and staff assignment under the session lock before applying the existing Confirmed → Checked In transition. Mobile browsers with BarcodeDetector and camera permission can scan a pass. Manual entry uses the same endpoint.
 

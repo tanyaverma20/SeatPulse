@@ -66,3 +66,7 @@ In the existing Render service, disable automatic deploys before changing main. 
 On December 8, 2026, both demo roles signed in on Render revision `394359c`. A synthetic reservation and timeline note were written over HTTPS and confirmed directly in production Neon. Both records remained accessible after Render redeployed the same revision as `dep-dcbvp040916s73e7tjdg`. The synthetic hold was cancelled afterward, leaving its audit trail intact.
 
 Render stores the restricted DATABASE_URL in the existing service's Environment settings. For changes to the credential, use Save only, verify the intended revision, then deploy and check that both roles can sign in. The merge used the Render skip tag so the revision could be deployed manually. [Render environment settings](https://render.com/docs/configure-environment-variables)
+
+## SeatPulse Excellence cutover
+
+Render deploy `dep-dcc0kstg1s2s73avatvg` runs `5f462c8`. Auto-Deploy was off. The pre-release logical backup was encrypted for the local Windows account and successfully restored in a temporary PostgreSQL instance. The rollback target is `dep-dcbvp040916s73e7tjdg` at `394359c`. See the [cutover and rollback checklist](PRODUCT.md#deployment-and-rollback).

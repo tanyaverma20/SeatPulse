@@ -36,7 +36,7 @@ The production PostgreSQL schema, tested locally on PostgreSQL 16 and on Neon 18
 
 The hosted cutover seeded a fresh PostgreSQL database. Earlier SQLite demo records were not imported. Moving real registrations would require a consistent export, ID-preserving import, sequence reset, count and timeline reconciliation, and a tested rollback before enabling writes.
 
-## Enhancement branch tables
+## Production enhancement tables
 
 - waitlist stores an ID, session foreign key, attendee name and normalized email, join timestamp and actor, optional offer timestamp, and the linked reservation. The session/email pair is unique. The partial session/ID index covers entries awaiting an offer. A linked reservation remains visible in queue history with its current status.
 - checkin_passes stores one unique SHA-256 digest per registration. Issuing a new pass replaces that digest. The QR image and plaintext pass are returned only to the authenticated issuer and are not stored. Redemption writes its source into the existing append-only audit timeline.
@@ -46,3 +46,5 @@ Use the PostgreSQL schema owner for initialization. The runtime role receives ta
 ## Scheduling scope
 
 ConflictGuard uses existing event venues, session rooms and times, and the assignments relation. It adds no tables. Archived sessions remain in the conflict scope so an archive cannot conceal a scheduling collision. Logically deleted sessions are excluded. The SQLite and PostgreSQL schemas remain aligned for the two additive enhancement tables.
+
+The production migration verified seven existing tables row for row. The restricted login kept history append privileges and lacked rewrite privileges.

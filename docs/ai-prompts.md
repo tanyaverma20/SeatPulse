@@ -509,3 +509,34 @@ Prioritize finishing the release safely over adding more features. Provide a con
 Codex implemented transactional schedule validation, sign-in throttling and focused keyboard and labeling improvements. The local run passed 27 checks and both browser suites. The candidate's previously confirmed time entry was retained.
 
 The initial cloud regression found that the old demo seed assigned a staff member to three overlapping sessions. ConflictGuard correctly refused a test that tried to re-add one of those assignments. Codex moved the PulsePass test to a dedicated session to isolate pass authorization from scheduling validation. Existing schedules were preserved by the additive migration. The targeted PulsePass rerun passed on the isolated Neon database, bringing cloud verification to ten passing checks across the two runs.
+
+## Approved Excellence production release
+
+```text
+Approve the SeatPulse Excellence release and complete the final production deployment safely.
+
+Pull request: [https://github.com/tanyaverma20/SeatPulse/pull/2](https://github.com/tanyaverma20/SeatPulse/pull/2)
+
+The enhancement branch has passed 27 local checks, 10 isolated Neon checks and GitHub Actions verification.
+
+Perform the following in order:
+
+1. Verify the current production revision, database configuration and rollback procedure.
+2. Ensure automatic deployment remains disabled.
+3. Create and verify a secure production database backup before applying changes.
+4. Apply the tested additive PostgreSQL schema using the authorized schema owner. Preserve existing records and restricted runtime permissions.
+5. Mark PR #2 ready for review and merge it into main, preserving incremental Git history.
+6. Deploy the merged revision to the existing free Render service.
+7. Verify /health and /ready.
+8. Perform hosted smoke tests for both user roles, SmartQueue, PulsePass manual entry, PulseIQ, ConflictGuard and the original mandatory workflows.
+9. Verify that database records remain intact after deployment.
+10. Provide instructions for me to perform the physical-camera QR check using my phone.
+11. Update SUBMISSION.md, PRODUCT.md and relevant documentation with actual production verification results.
+12. Record this prompt in the AI usage log and publish the final documentation.
+
+Do not purchase resources, expose credentials, delete existing records or fabricate test results. If a critical release check fails, stop and follow the documented rollback procedure.
+
+Do not introduce any additional features. Preserve the verified application and complete the release efficiently.
+```
+
+Codex verified CI and the Render rollback target, encrypted and restore-checked a production snapshot, applied the additive schema, merged PR #2 and deployed manually. The first smoke attempt stopped at a missing import in the local harness. Codex fixed it, archived the synthetic setup event and completed the hosted checks. Production evidence and the remaining phone-camera check are recorded in the submission and product guide.
