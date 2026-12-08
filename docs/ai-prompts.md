@@ -6,12 +6,11 @@
 The user supplied the BUSY Infotech assignment email and ZIP and requested: “I have to complete this project . Do complete it in the best outstanding unique creative sounding way possible that could help me get selected and make me stand out from rest of the candidates.”
 
 ### Output
-ChatGPT inspected the original brief, created the SeatPulse scaffold, schema, HTTP API, UI, tests and draft documentation. The local Git history records generated implementation stages. Six automated core tests passed. The browser UI and hosting have not been verified end-to-end.
+ChatGPT inspected the original brief, created the SeatPulse scaffold, schema, HTTP API, UI, tests and draft documentation. The local Git history records generated implementation stages. Six automated core tests passed. At that stage, browser and hosted verification were still pending.
 
 ### Corrections
-The initial generated export did not account for spreadsheet formula injection. The assistant subsequently added prefix escaping for formula-like values and added the missing per-session status breakdown. The candidate must review this change and test it independently. An initial idea to use Flask was dropped after the environment reported Flask was unavailable; the delivered project instead uses the Python standard library. No separate failed user prompt has occurred yet. Record a real subsequent prompt that produces an incorrect result, its output and your correction; do not invent one to satisfy the rubric.
+The initial generated export did not account for spreadsheet formula injection. The assistant subsequently added prefix escaping for formula-like values and added the missing per-session status breakdown. The candidate must review this change and test it independently. An initial idea to use Flask was dropped after the environment reported Flask was unavailable; the delivered project instead uses the Python standard library. The later submission review records further failed outputs and their corrections.
 
-Append all further prompts in order, including debugging and deployment prompts, and note what you accepted or changed.
 
 ## Follow-up: complete remaining work
 
@@ -106,3 +105,44 @@ Begin by inspecting the existing project and running it locally. Provide a final
 Codex audited the repository, ran the server and automated suites, modified the application and tests, inspected Playwright screenshots and researched free hosting. The expanded week-boundary fixture initially omitted the required history.note column and failed its first run. Adding the empty note used for status changes fixed the fixture. The first mobile directory screenshot also captured the previous dashboard because the test waited for any heading. The corrected assertion waits for the requested page title. Inspection of the correct screenshot then led to the stacked mobile directory.
 
 The Windows sandbox initially denied localhost connections. The suites passed with loopback permission. Playwright used the installed Chrome executable. Git and MinGit installer downloads failed, so the assistant used Dulwich in the isolated QA environment to create commits in the existing repository. No application runtime dependency was added. All reported local checks were performed by the assistant. Personal candidate contributions and time remain for the candidate to document.
+
+## Publication request
+
+```text
+Publish the completed SeatPulse project to [https://github.com/tanyaverma20/SeatPulse.git](https://github.com/tanyaverma20/SeatPulse.git).
+
+Preserve all existing Git commits. Verify that no secrets or local databases are tracked. Push the complete project to the main branch. Update SUBMISSION.md with the actual GitHub repository URL and commit and push that update.
+
+Verify that the public repository contains all source code, documentation and commit history.
+
+Do not modify the application unnecessarily. Do not force-push. Report the final GitHub URL and any errors.
+```
+
+The assistant scanned the original history, found no tracked local databases or recognized secret patterns, and committed the submission link. The initial HTTPS push lacked credentials. During the subsequent documentation review, the public main ref matched local commit f9358a0.
+
+## Hosted verification and database review
+
+```text
+Both organizer and check-in staff accounts have now been manually verified on the live SeatPulse application.
+
+GitHub: [https://github.com/tanyaverma20/SeatPulse](https://github.com/tanyaverma20/SeatPulse)\
+Live application: [https://seatpulse-demo.onrender.com](https://seatpulse-demo.onrender.com)
+
+The deployed dashboard, seeded data, occupancy indicators and role-specific interface controls are working.
+
+Complete the remaining submission tasks:
+
+1. Investigate a reliable, persistent, completely free cloud database solution. Evaluate Supabase or Neon PostgreSQL compatibility with the existing SQLite implementation, including concurrency protection, transactions and immutable audit history.
+2. Present the migration plan and risks before making substantial database changes. Preserve the currently working deployment.
+3. Update SUBMISSION.md with the actual GitHub URL, live application URL, both demo credentials, verified hosted results and known limitations.
+4. Complete and review all five required documentation files.
+5. Record this prompt in the AI usage log.
+6. Leave my personal reflections and actual time spent for me to complete truthfully.
+7. Check all requirements against the original assignment README.
+
+Do not purchase any services, unnecessarily redesign the UI, repeat tests without reason or fabricate verification results.
+
+Provide a concise final report identifying any remaining submission blockers.
+```
+
+The candidate supplied the hosted verification. Codex reviewed the original brief, the local verification record, the schema, and the providers' published free-plan terms. The documentation proposes a Neon Free prototype, session-row locking, an append-only audit role and a rehearsed restore. The application and database were unchanged. The application test suites were not rerun for this documentation change.

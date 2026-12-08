@@ -3,7 +3,7 @@
 | Reviewer access | Status |
 |---|---|
 | Public GitHub repository | [tanyaverma20/SeatPulse](https://github.com/tanyaverma20/SeatPulse) |
-| Live application | Pending. The Dockerfile and Render blueprint are prepared. No hosted service or public HTTPS URL was verified during this review. |
+| Live application | [Open SeatPulse on Render](https://seatpulse-demo.onrender.com) |
 | Local review | Follow [RUN.md](RUN.md). Use Python 3.11+ and enable demo mode on a fresh database to load the sample summit. |
 
 ## Demo sign-in
@@ -14,6 +14,10 @@
 | Check-in staff | staff@seatpulse.demo | DemoSeat!2026 |
 
 These credentials are intentionally public. Use synthetic attendee data. A clean demo starts with three sessions, nine registrations, and one full session.
+
+## Hosted verification
+
+The candidate manually signed in to the deployed application as organizer and check-in staff. The dashboard displayed seeded data and occupancy indicators, and each account showed its role-specific controls. Server-side permission denials, concurrent bookings and audit retention were exercised in the local checks below.
 
 ## Assignment verification
 
@@ -34,10 +38,14 @@ On December 8, 2026, all **11 Python tests passed** on Python 3.12.10. Playwrigh
 
 ## Hosting and limits
 
-Render Free sleeps after 15 idle minutes and loses local SQLite changes on sleep, restart and redeploy. The initial wake can take about a minute. For durable hosting using the same stack, see the single-VM option in [RUN.md](RUN.md). Container execution, cloud storage and public availability remain unverified.
+Render Free spins down after 15 idle minutes. Allow about a minute for the first visit. Its local SQLite file can be lost on spin-down, restart or redeploy. A fresh instance recreates the sample summit. Bookings, notes and alert dismissals made during a demo can disappear. The local process-restart test reused the same file. Hosted recovery from a backup remains unverified. [Render free hosting](https://render.com/docs/free)
+
+A durable PostgreSQL design and its acceptance criteria are documented for a later migration. The submitted application uses SQLite. [Database decision and migration plan](docs/decisions.md#durable-storage-after-submission)
 
 ## Candidate reflection
 
-Actual personal time was not supplied. The estimates in [the plan](docs/plan.md) are a planning budget. The candidate's time and personal reflections remain to be completed before sending.
-
-Engineering priorities for another 12 hours are to verify a public HTTPS deployment and restore a backup on a fresh host. The main technical limitation is the database-wide writer lock on API requests. For a busy check-in desk, measure concurrent directory reads alongside check-in writes before deciding whether to change databases.
+| Prompt | Candidate response |
+|---|---|
+| How much time did you actually spend? | |
+| What would you do next with another 12 hours? | |
+| What are you least happy with, and why? | |

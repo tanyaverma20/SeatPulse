@@ -23,3 +23,9 @@ A token references a user independently of browser state. Switching an existing 
 Occupancy comes from rows in three active statuses. The composite registration index starts with session_id, which helps count active registrations for one session. The expiry worker scans across sessions. A partial index on expires_at for Reserved rows would be worth measuring as that scan grows. Audit transitions store the time they were processed. The dashboard counts observed expiry transitions using history.at, while registrations.expires_at holds the deadline.
 
 The HTTP restart test reopens the same SQLite path and retrieves a deleted session and its retained timeline. It tests persistence across process replacement. Volume recovery after host loss remains a separate operational check.
+
+## PostgreSQL compatibility notes
+
+The seven-table model transfers to PostgreSQL with the existing foreign keys, unique constraints and status checks. Use identity keys for SQLite integer primary keys, booleans for integer flags, DATE for event dates and TIMESTAMPTZ for UTC instants. Interpret the existing session-start text as UTC on import. Preserve registration and history IDs, nullable actors, note text, status chronology, and full/dismissed flags. Reset identity sequences after importing explicit IDs. The login-token table can start empty at a planned cutover so users sign in again.
+
+Use a non-owner runtime role with SELECT and INSERT on history and only the sequence privileges it needs. Withhold UPDATE, DELETE, TRUNCATE and schema ownership. Add PostgreSQL triggers that raise on history updates or deletes, and a statement trigger rejecting truncation. Keep migration ownership separate from both application roles. Preserve logical session deletion and foreign keys so removing a session from the UI cannot cascade into the audit trail.
