@@ -1,0 +1,35 @@
+import os,tempfile,unittest,concurrent.futures
+os.environ['DEMO_MODE']='1'
+import app
+class CoreTests(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory(); app.DB=self.tmp.name+'/test.db'; app.init()
+ def tearDown(self): self.tmp.cleanup()
+ def test_race(self):
+  def attempt(i):
+   try:
+    with app.db() as c: app.reserve(c,1,'New',f'n{i}@example.com',1)
+    return True
+   except app.Error: return False
+  with app.db() as c: app.transition(c,2,'Cancelled',1)
+  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool: self.assertEqual(sum(pool.map(attempt,range(8))),1)
+  with app.db() as c: self.assertEqual(app.occupancy(c,1),3)
+ def test_alert_reappears(self):
+  with app.db() as c:
+   c.execute('UPDATE sessions SET dismissed=1 WHERE id=1'); app.transition(c,2,'Cancelled',1); app.reserve(c,1,'New','new@example.com',1); self.assertEqual(app.one(c,'SELECT dismissed FROM sessions WHERE id=1')[0],0)
+ def test_expiry_and_history(self):
+  with app.db() as c:
+   c.execute("UPDATE registrations SET expires_at='2000' WHERE id=2"); app.expire(c); self.assertEqual(app.one(c,'SELECT status FROM registrations WHERE id=2')[0],'Expired'); self.assertEqual(app.occupancy(c,1),2)
+   with self.assertRaises(Exception): c.execute('DELETE FROM history')
+ def test_illegal_transition(self):
+  with app.db() as c:
+   with self.assertRaises(app.Error): app.transition(c,1,'Cancelled',1)
+ def test_staff_access(self):
+  with app.db() as c:
+   u=app.one(c,'SELECT * FROM users WHERE id=2'); c.execute('DELETE FROM assignments WHERE session_id=1');
+   with self.assertRaises(app.Error): app.allowed(c,u,1)
+   with self.assertRaises(app.Error): app.dispatch(c,u,'/api/event',{'name':'x'},'POST')
+ def test_csv(self):
+  with app.db() as c:
+   u=app.one(c,'SELECT * FROM users WHERE id=1'); r=app.dispatch(c,u,'/api/import',{'session_id':2,'csv':'name,email\nA,a@example.com\nB,wrong\nC,a@example.com\nD,d@example.com'},'POST'); self.assertEqual([x['result'] for x in r],['Created','Invalid','Duplicate','Created'])
+if __name__=='__main__':unittest.main()
