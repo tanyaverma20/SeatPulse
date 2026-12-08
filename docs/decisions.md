@@ -38,3 +38,9 @@ Neon's short free restore window makes an independent logical backup important. 
 5. **Cut over only after the candidate passes.** Arrange a short write freeze, including expiry processing, and take a consistent SQLite backup before any Render deploy or restart. If a consistent live backup cannot be obtained, defer the cutover or obtain explicit agreement to start with fresh demo data. Load tables in dependency order, preserve IDs and reset sequences. Compare per-table counts, per-session occupancy, history and alert state. Keep the old build and backup until acceptance. Before reopening writes, a failed check can roll back to the saved SQLite snapshot. After PostgreSQL accepts writes, freeze again and reconcile those changes before rolling back.
 
 The proposal has not been deployed or benchmarked. Both options can supply durable storage at zero cost within their free quotas. Quota exhaustion, downtime and backup recovery remain operational risks.
+
+## Implementation on feature/postgresql-persistence
+
+The prototype uses a dedicated Neon development database and a separate Render service configuration. Remote connections enforce certificate and hostname verification using the system trust store plus channel binding. The owner's connection is for schema setup; the running server receives only the restricted role. SQLite's BEGIN IMMEDIATE and PostgreSQL's session row locks provide the same last-seat rule at different lock granularities. A six-client barrier test races for one seat while another session is locked.
+
+The two backends share validation, lifecycle and authorization code. Parameterized statements use a small Psycopg adapter, RETURNING supplies generated IDs, and targeted ON CONFLICT handles repeat assignments. The PostgreSQL run caught a dashboard alias syntax difference; the explicit AS alias works on both engines. The container installs the PostgreSQL driver and bundles both schemas.

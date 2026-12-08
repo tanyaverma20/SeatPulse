@@ -146,3 +146,55 @@ Provide a concise final report identifying any remaining submission blockers.
 ```
 
 The candidate supplied the hosted verification. Codex reviewed the original brief, the local verification record, the schema, and the providers' published free-plan terms. The documentation proposes a Neon Free prototype, session-row locking, an append-only audit role and a rehearsed restore. The application and database were unchanged. The application test suites were not rerun for this documentation change.
+
+## PostgreSQL implementation and Neon project linking
+
+### Implementation request
+
+```text
+Implement durable cloud database persistence for SeatPulse using Neon PostgreSQL Free.
+
+Create a separate development branch to protect the currently working production deployment.
+
+Implement PostgreSQL compatibility while retaining all ten mandatory features, atomic last-seat reservation protection, automatic expiry, server-side authorization and immutable audit history.
+
+Add PostgreSQL schema initialization, environment-based DATABASE_URL configuration, secure connection handling and appropriate dependencies.
+
+Preserve SQLite as a local development option if practical.
+
+Run all existing tests and additional PostgreSQL-specific concurrency, persistence and audit tests.
+
+Do not merge into main until the migration is verified. Do not purchase any resources or commit database credentials.
+
+Update the architecture, schema, decisions, deployment instructions and AI usage documentation.
+
+Tell me the exact steps needed to connect a free Neon database and configure Render securely.
+```
+
+### Project-specific follow-up
+
+```text
+Add the connection strings for my Neon project frosty-block-61693305 in organization org-ancient-unit-27886761 to my app by following the instructions at https\://neon.com/get-started/prompt.md. Integrate this Neon PostgreSQL database into the existing SeatPulse application.
+
+Follow these strict requirements:
+
+- Create a separate development branch named feature/postgresql-persistence.
+- Migrate the existing SQLite implementation to support PostgreSQL.
+- Preserve all 10 mandatory assignment features and the existing UI.
+- Ensure concurrent reservations cannot cause overbooking.
+- Preserve immutable audit history, automatic expiry and capacity alert reactivation.
+- Store the connection string securely using the DATABASE_URL environment variable.
+- Never commit or print database credentials.
+- Initialize the PostgreSQL schema and seed demo data.
+- Run all 11 existing tests and additional PostgreSQL concurrency and persistence tests.
+- Verify data survives application restarts.
+- Update all relevant technical documentation and the AI usage log.
+- Use free-tier resources only.
+- Do not merge into main or modify the existing live deployment until all tests pass.
+
+Execute the implementation rather than simply suggesting changes. Report the verified results and provide the exact remaining Render configuration steps.
+```
+
+Codex implemented and tested the dual-backend code on feature/postgresql-persistence. The first PostgreSQL HTTP run exposed a dashboard SQL syntax error; adding AS to the day alias fixed it on both databases. The final run passed all 11 existing tests and five PostgreSQL tests on a disposable PostgreSQL 16.2 server. The real browser workflows passed against both backends. A separate check restarted PostgreSQL itself and retrieved the committed registration. Owner-level mutation attempts exercised the audit trigger independently of runtime grants.
+
+The CLI was installed and sign-in requested. The connected Neon integration initially returned “project not found” for the requested project and showed a different organization. Local test results do not establish a cloud connection. The production service and main branch were outside the implementation changes.
