@@ -573,6 +573,53 @@ class HttpTests(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/ready", timeout=5) as response:
             self.assertEqual(json.load(response), {"ready": True})
 
+    def test_dashboard_breakdown_and_assignment_scope(self):
+        organizer = self.login("organizer")
+        staff = self.login("staff")
+        events = self.call(organizer, "data")["events"]
+        self.call(
+            organizer,
+            "session",
+            dict(
+                event_id=events[0]["id"],
+                title="Scoped aggregate QA",
+                start_time="2031-08-04T10:00",
+                duration=60,
+                location="Aggregate QA",
+                capacity=5,
+            ),
+        )
+        sid = next(
+            s["id"]
+            for s in self.call(organizer, "data")["sessions"]
+            if s["title"] == "Scoped aggregate QA"
+        )
+        self.assertNotIn(sid, [s["id"] for s in self.call(staff, "data")["sessions"]])
+        self.call(organizer, "assign", dict(session_id=sid, user_id=2, assigned=True))
+        first = self.call(
+            staff,
+            "reserve",
+            dict(session_id=sid, name="Active", email="scoped-active@example.com"),
+        )["id"]
+        second = self.call(
+            staff,
+            "reserve",
+            dict(
+                session_id=sid, name="Cancelled", email="scoped-cancelled@example.com"
+            ),
+        )["id"]
+        self.call(staff, "transition", dict(id=first, status="Confirmed"))
+        self.call(staff, "transition", dict(id=second, status="Cancelled"))
+        view = next(s for s in self.call(staff, "data")["sessions"] if s["id"] == sid)
+        self.assertEqual(view["occupied"], 1)
+        self.assertEqual(view["staff"], [{"user_id": 2}])
+        self.assertEqual(
+            {x["status"]: x["count"] for x in view["breakdown"]},
+            {"Confirmed": 1, "Cancelled": 1},
+        )
+        self.call(organizer, "assign", dict(session_id=sid, user_id=2, assigned=False))
+        self.assertNotIn(sid, [s["id"] for s in self.call(staff, "data")["sessions"]])
+
     def test_pulsepass_scope_rotation_and_concurrent_redemption(self):
         from concurrent.futures import ThreadPoolExecutor
 

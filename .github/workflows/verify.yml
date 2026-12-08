@@ -36,3 +36,11 @@ jobs:
         env:
           SEATPULSE_BROWSER_DATABASE_URL: postgresql://seatpulse_app@127.0.0.1:5432/seatpulse_browser_test
         run: python browser_check.py
+      - name: Simulated PulsePass camera
+        run: python camera_check.py
+      - name: Install pinned accessibility test engine
+        run: npm install --prefix "$RUNNER_TEMP/seatpulse-a11y" --ignore-scripts --no-package-lock axe-core@4.14.1
+      - name: Accessibility audit on desktop and mobile layouts
+        env:
+          AXE_CORE_JS: ${{ runner.temp }}/seatpulse-a11y/node_modules/axe-core/axe.min.js
+        run: python accessibility_check.py

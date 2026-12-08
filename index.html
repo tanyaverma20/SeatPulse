@@ -37,9 +37,13 @@ header small:not([hidden]){display:inline;color:#c2dbdd;font-size:.73rem;letter-
 .skip-link{position:absolute;left:1rem;top:.5rem;z-index:20;padding:.7rem;background:white;color:#153b4c;transform:translateY(-150%)}
 .skip-link:focus{transform:none}
 nav button:focus-visible{outline-color:#fff}
-</style><a class="skip-link" href="#app">Skip to content</a><header><strong>◈ SeatPulse</strong><small>Every Seat Counts.</small><nav id="nav" aria-label="Workspace" hidden></nav><span id="identity"></span></header><main id="app" tabindex="-1"></main><dialog id="modal" aria-label="Workspace action"></dialog><div id="toast" role="status"></div><script>
-const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let D,view='Dashboard',filters={page:1},selectedEvent=0,archived=false;const app=$('#app'),modal=$('#modal');
-async function api(path,data){let r=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j=await r.json();if(!r.ok)throw Error(j.error);return j}function toast(s){if(modal.open){let feedback=modal.querySelector('.feedback');if(!feedback){feedback=document.createElement('p');feedback.className='feedback';feedback.setAttribute('role','status');modal.append(feedback)}feedback.textContent=s}$('#toast').textContent=s;$('#toast').style.display='block';setTimeout(()=>$('#toast').style.display='none',4500)}function btn(label,action,primary=false){return `<button class="${primary?'primary':''}" onclick="${action}">${esc(label)}</button>`}const org=()=>D.user.role==='organizer';function opts(items,val,key='id',label='name'){return items.map(x=>`<option value="${esc(x[key])}" ${String(x[key])===String(val)?'selected':''}>${esc(x[label])}</option>`).join('')}
+button,a.download,summary{min-height:24px;min-width:24px}
+.chart div{color:#506a78}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important}}
+</style><a class="skip-link" href="#app">Skip to content</a><header><strong>◈ SeatPulse</strong><small>Every Seat Counts.</small><nav id="nav" aria-label="Workspace" hidden></nav><span id="identity"></span></header><main id="app" tabindex="-1"></main><dialog id="modal" aria-label="Workspace action"></dialog><div id="toast" aria-hidden="true"></div><div id="announcement" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div><script>
+const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let toastTimer,D,view='Dashboard',filters={page:1},selectedEvent=0,archived=false;const app=$('#app'),modal=$('#modal');
+async function api(path,data){let r=await fetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j=await r.json();if(!r.ok)throw Error(j.error);return j}function toast(s){if(modal.open){let feedback=modal.querySelector('.feedback');if(!feedback){feedback=document.createElement('p');feedback.className='feedback';feedback.setAttribute('role','status');modal.append(feedback)}feedback.textContent=s}else{$('#announcement').textContent=s}$('#toast').textContent=s;$('#toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').style.display='none',4500)}function btn(label,action,primary=false){return `<button class="${primary?'primary':''}" onclick="${action}">${esc(label)}</button>`}const org=()=>D.user.role==='organizer';function opts(items,val,key='id',label='name'){return items.map(x=>`<option value="${esc(x[key])}" ${String(x[key])===String(val)?'selected':''}>${esc(x[label])}</option>`).join('')}
 function login(){ $('#nav').hidden=true;$('#nav').innerHTML='';$('#identity').textContent='';app.innerHTML=`<section class="login"><p class="muted">EVENT OPERATIONS WORKSPACE</p><h1>Welcome back</h1><p>Sign in to manage your events and attendees.</p><form id="login"><label>Email<input name="email" type="email" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="primary">Sign in</button></form></section>`;$('#login').onsubmit=async e=>{e.preventDefault();try{await api('login',Object.fromEntries(new FormData(e.target)));view='Dashboard';await refresh()}catch(e){toast(e.message)}}}
 async function refresh(){try{D=await api('data')}catch(e){login();return}let alerts=D.sessions.filter(s=>s.full&&!s.dismissed&&D.events.some(e=>e.id===s.event_id&&!e.archived)).length;$('#nav').hidden=false;$('#nav').innerHTML=['Dashboard','Events','Registrations','Alerts'].map(x=>btn(x+(x==='Alerts'?` (${alerts})`:''),`go('${x}')`)).join('');$('#identity').innerHTML=esc(D.user.email)+' · '+esc(D.user.role)+' '+btn('Sign out','logout()');await render();markView()}
 async function logout(){await api('logout',{});filters={page:1};selectedEvent=0;archived=false;login()}function markView(){document.querySelectorAll('nav button').forEach(b=>{if(b.textContent.startsWith(view))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
@@ -118,6 +122,55 @@ async function showPass(id){
   }catch(error){toast(error.message)}
 }
 
+let fallbackLibrary;
+function loadFallbackDecoder(){
+  if(!fallbackLibrary)fallbackLibrary=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='/assets/zxing-0.23.0.min.js';
+    script.onload=()=>window.ZXing?resolve(window.ZXing):reject(Error('QR decoder unavailable'));
+    script.onerror=()=>reject(Error('QR decoder unavailable'));
+    document.head.append(script);
+  }).catch(error=>{fallbackLibrary=null;throw error});
+  return fallbackLibrary;
+}
+
+async function softwareDecoder(){
+  const z=await loadFallbackDecoder();
+  const reader=new z.QRCodeReader(),canvas=document.createElement('canvas');
+  const context=canvas.getContext('2d',{willReadFrequently:true});
+  return video=>{
+    const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+    const width=Math.max(1,Math.round(video.videoWidth*scale));
+    const height=Math.max(1,Math.round(video.videoHeight*scale));
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+    context.drawImage(video,0,0,width,height);
+    const rgba=context.getImageData(0,0,width,height).data;
+    const light=new Uint8ClampedArray(width*height);
+    for(let i=0,j=0;i<light.length;i++,j+=4)light[i]=(rgba[j]+2*rgba[j+1]+rgba[j+2])>>2;
+    const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(new z.RGBLuminanceSource(light,width,height)));
+    try{return reader.decode(bitmap).getText()}
+    catch(error){
+      if(error instanceof z.NotFoundException || error instanceof z.FormatException || error instanceof z.ChecksumException)return null;
+      throw error;
+    }
+  };
+}
+
+async function cameraDecoder(){
+  if(window.BarcodeDetector){
+    try{
+      const detector=new BarcodeDetector({formats:['qr_code']});
+      let fallback;
+      return async video=>{
+        if(fallback)return fallback(video);
+        try{return (await detector.detect(video))[0]?.rawValue}
+        catch{fallback=await softwareDecoder();return fallback(video)}
+      };
+    }catch{/* Some native implementations do not support QR. */}
+  }
+  return softwareDecoder();
+}
+
 function scanPass(){
   modal.innerHTML=`<h2>Check in with PulsePass</h2>
     <form id="pulsepass-form">
@@ -125,33 +178,65 @@ function scanPass(){
       <div class="actions"><button class="primary">Check in</button>
       <button id="camera-start" type="button">Use camera</button>
       <button type="button" onclick="modal.close()">Close</button></div>
-    </form><p id="camera-status" role="status"></p><video id="pass-camera" autoplay playsinline muted hidden style="width:100%"></video>`;
+    </form><p id="camera-status" role="status"></p><video id="pass-camera" aria-hidden="true" autoplay playsinline muted hidden style="width:100%"></video>`;
   openModal();
   const field=modal.querySelector('[name=code]'), video=$('#pass-camera'), status=$('#camera-status');
   const camera=$('#camera-start');
-  let stream, running=true;
-  const stop=()=>{running=false;stream?.getTracks().forEach(track=>track.stop());video.hidden=true};
-  modal.addEventListener('close',stop,{once:true});
-  if(!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia){
+  let stream,active=false,closed=false;
+  function stop(){
+    active=false;
+    stream?.getTracks().forEach(track=>track.stop());
+    stream=null;
+    video.srcObject=null;
+    video.hidden=true;
+  }
+  const close=()=>{closed=true;stop();window.removeEventListener('pagehide',close)};
+  modal.addEventListener('close',close,{once:true});
+  window.addEventListener('pagehide',close,{once:true});
+  if(!navigator.mediaDevices?.getUserMedia){
     camera.hidden=true;
-    status.textContent='Enter the pass code manually on this browser.';
+    status.textContent='Camera access is unavailable here. Enter the pass code manually.';
   }
   camera.onclick=async()=>{
     camera.disabled=true;
+    active=true;
+    status.textContent='Starting the camera…';
     try{
-      const detector=new BarcodeDetector({formats:['qr_code']});
-      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
-      if(!running){stop();return}
+      const decode=await cameraDecoder();
+      if(closed||!modal.open)return;
+      const captured=await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:'environment'},width:{ideal:640}},audio:false
+      });
+      if(closed||!modal.open){captured.getTracks().forEach(track=>track.stop());return}
+      stream=captured;
       video.srcObject=stream;video.hidden=false;
+      await video.play();
+      if(closed||!modal.open)return;
       status.textContent='Point the camera at an attendee QR code.';
-      while(running){
-        if(video.readyState>=2){
-          const codes=await detector.detect(video);
-          if(codes.length&&running){field.value=codes[0].rawValue;stop();status.textContent='Code captured. Select Check in.';break}
+      while(active&&modal.open){
+        const code=video.readyState>=2&&video.videoWidth?await decode(video):null;
+        if(!active||!modal.open)break;
+        if(code){
+          const pass=code.trim();
+          if(/^[A-Za-z0-9_-]{32}$/.test(pass)){
+            field.value=pass;
+            stop();
+            status.textContent='Code captured. Select Check in.';
+            field.focus();
+            break;
+          }
+          status.textContent='That QR code is not a PulsePass. Try another code.';
         }
-        await new Promise(resolve=>setTimeout(resolve,150));
+        await new Promise(resolve=>setTimeout(resolve,200));
       }
-    }catch(error){stop();status.textContent='Camera unavailable. Enter the pass code manually.'}
+    }catch(error){
+      stop();
+      if(!closed&&modal.open){
+        status.textContent=error.name==='NotAllowedError'?
+          'Camera permission denied. Enter the pass code manually.':
+          'Camera unavailable. Enter the pass code manually.';
+      }
+    }finally{if(!closed&&modal.open)camera.disabled=false}
   };
   $('#pulsepass-form').onsubmit=async event=>{
     event.preventDefault();
