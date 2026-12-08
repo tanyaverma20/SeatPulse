@@ -15,3 +15,11 @@ One event has many sessions; one session has many registrations; one registratio
 Database constraints enforce identity, references, valid status and positive capacity. Application enforces role, legal transitions, input validity and occupancy inside an exclusive writer transaction. full/dismissed are deliberately denormalized to track alert episodes. No stored occupancy counter, avoiding drift. Session deletion is logical: deleted_at hides the session, cancels open registrations with audit entries, and removes staff assignments; checked-in and terminal registrations remain available to organizers through an explicit session filter. Existing SQLite databases gain the nullable column on startup.
 
 At 100x scale SQLite's single writer (even reads use BEGIN IMMEDIATE), the expiry scan, per-session queries and substring search would become bottlenecks. Move to PostgreSQL, lock a single session row per mutation, index expiry and search paths, batch aggregates, and use a durable background scheduler. Audit actor identity is referenced rather than copied; user emails currently cannot be changed.
+
+## Boundaries verified during submission review
+
+A token references a user independently of browser state. Switching an existing public demo account to a private password revokes its existing tokens in the startup transaction. Successful sign-in also removes expired tokens. A role's password hash uses PBKDF2-HMAC-SHA256 and its own random salt.
+
+Occupancy comes from rows in three active statuses. The composite registration index starts with session_id, which helps count active registrations for one session. The expiry worker scans across sessions. A partial index on expires_at for Reserved rows would be worth measuring as that scan grows. Audit transitions store the time they were processed. The dashboard counts observed expiry transitions using history.at, while registrations.expires_at holds the deadline.
+
+The HTTP restart test reopens the same SQLite path and retrieves a deleted session and its retained timeline. It tests persistence across process replacement. Volume recovery after host loss remains a separate operational check.

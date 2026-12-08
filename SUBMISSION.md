@@ -1,50 +1,43 @@
-# Submission — SeatPulse
+# SeatPulse submission
 
-## Links (candidate must complete)
-- GitHub repository: NOT PUBLISHED
-- Live application: NOT DEPLOYED
+| Reviewer access | Status |
+|---|---|
+| Public GitHub repository | [Intended publication address](https://github.com/tanyaverma20/SeatPulse). Local origin configured. Publication unverified. |
+| Live application | Pending. The Dockerfile and Render blueprint are prepared. No hosted service or public HTTPS URL was verified during this review. |
+| Local review | Follow [RUN.md](RUN.md). Use Python 3.11+ and enable demo mode on a fresh database to load the sample summit. |
 
-## Notes for reviewer
-All ten required goals are implemented locally. Eight automated tests passed, including an HTTP acceptance workflow covering all ten goals and database persistence across a server restart. Direct browser navigation was blocked in the assistant environment, so the optional Chromium workflow and hosted deployment are not yet verified. The Render free fallback may sleep and may lose data if its filesystem is replaced; the Docker Compose alternative uses a named volume on a persistent single host. Free-tier eligibility and public HTTPS must be verified before submitting. Use synthetic data only.
+## Demo sign-in
 
-## Demo credentials
 | Role | Email | Password |
 |---|---|---|
 | Organizer | organizer@seatpulse.demo | DemoSeat!2026 |
 | Check-in staff | staff@seatpulse.demo | DemoSeat!2026 |
 
-These intentionally public credentials are available only when DEMO_MODE=1 is explicitly enabled. Non-demo passwords come from environment variables.
+These credentials are intentionally public. Use synthetic attendee data. A clean demo starts with three sessions, nine registrations, and one full session.
 
-## Stack
-| Layer | What | Why |
-|---|---|---|
-| Frontend | HTML/CSS/JavaScript | Single-origin, no build tool |
-| Backend | Python standard library | Small dependency-free API |
-| Database | SQLite | Transactional single-instance demo |
-| Hosting | Docker Compose or Render configuration (not deployed) | Simple deployment; persistence requires suitable storage |
-| Testing | unittest, HTTP acceptance, optional Playwright | Business invariants and UI workflow |
+## Assignment verification
 
-## Goal checklist
-| # | Goal | Status | Evidence |
-|---|---|---|---|
-|1|Accounts and roles|Implemented; local API verified|Login, session cookie, staff mutation denied, logout|
-|2|Events|Implemented; local API verified|Create/edit/archive/restore and default hiding|
-|3|Sessions|Implemented; local API verified|Creation and logical deletion preserving history; edit and capacity validation tested|
-|4|Lifecycle|Implemented; local API verified|Race, expiry, illegal transitions, capacity and cancellation|
-|5|Assignment|Implemented; local API verified|Assign/remove and staff scope|
-|6|Finding registrations|Implemented; local API verified|Search/filter/sort/pagination and total|
-|7|Bulk operations|Implemented; local API verified|Mixed CSV, duplicate, capacity rejection and export|
-|8|Dashboard|Implemented; local API verified|14-day series, active-event metrics, status breakdown|
-|9|History|Implemented; local API verified|Timeline, notes, immutable triggers and deletion retention|
-|10|Alerts|Implemented; local API verified|Dismiss, free seat and refill; archived alerts excluded|
+| Goal | Observed locally |
+|---|---|
+| 1. Roles | Both accounts signed in through Chrome. Requests from staff to manage an event or session were refused. Logout invalidated the token. |
+| 2. Events | An organizer created and edited an event, archived it, found it in the archive and restored it. The HTTP checks also verify default directory and metric scope. |
+| 3. Sessions | Created a session through the UI. Automated checks edited capacity, rejected a reduction below occupancy, and deleted a populated session while retaining its timeline. |
+| 4. Lifecycle | Reserved, confirmed and checked in through the UI. Tests cover cancellation, illegal moves, expiry and concurrent claims on the last seat. |
+| 5. Assignments | Assigned a staff member through the organizer UI and found the session in the staff view. Tests cover multiple staff and revocation. |
+| 6. Directory | The API searched, filtered, sorted and paged a session of 20 attendees, returning 15 then 5 rows. The UI opened a session-scoped directory. |
+| 7. CSV | Chrome uploaded a mixed file with one creation, one duplicate and two invalid rows. Export downloaded the attendee and status. |
+| 8. Dashboard | Role-scoped dashboard rendered on desktop and mobile. Automated checks cover trend length, calendar-week expiry and archival scope. |
+| 9. Timeline | Browser showed old/new status and the appended note. Tests cover immutable history and retention across server restart. |
+| 10. Alerts | Dismissed a full-session alert. Tests cover a cancellation or expiry freeing a seat and a refill starting a new alert episode. |
 
-Browser and live deployment verification remain pending for the entire application. See `RUN.md` and CI workflow.
+On December 8, 2026, all **11 Python tests passed** on Python 3.12.10. Playwright 1.65.3 passed the organizer and check-in staff browser workflow in Chrome 158, including cancellation, replacement booking and check-in at 390 px. The HTTP concurrency test observed one successful reservation and three capacity refusals. The test deliberately aged the reservation deadline to exercise expiry without a thirty-minute wait.
 
-## How much time did you actually spend?
-Candidate must enter actual time after reviewing, testing and deploying. No personal time has been fabricated.
+## Hosting and limits
 
-## What would you do next, with another 12 hours?
-Draft for review: verify durable public hosting, use a production HTTP server, add authentication rate limiting, broaden browser coverage, then consider QR check-in.
+Render Free sleeps after 15 idle minutes and loses local SQLite changes on sleep, restart and redeploy. The initial wake can take about a minute. For durable hosting using the same stack, see the single-VM option in [RUN.md](RUN.md). Container execution, cloud storage and public availability remain unverified.
 
-## What are you least happy with, and why?
-Draft for review: SQLite serializes API transactions, the free Render fallback is not durable, and the minimal HTTP server is not designed for large public traffic. The candidate should replace or expand this with their own verified assessment.
+## Candidate reflection
+
+Actual personal time was not supplied. The estimates in [the plan](docs/plan.md) are a planning budget. The candidate's time and personal reflections remain to be completed before sending.
+
+Engineering priorities for another 12 hours are to verify a public HTTPS deployment and restore a backup on a fresh host. The main technical limitation is the database-wide writer lock on API requests. For a busy check-in desk, measure concurrent directory reads alongside check-in writes before deciding whether to change databases.

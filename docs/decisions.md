@@ -10,3 +10,10 @@
 
 8. **Choose:** default dashboard and alert scope excludes archived events and logically deleted sessions. **Reject:** mixing historical sessions into current operating totals. Explicit historical filters retain access for authorized reviewers.
 9. **Choose:** single-instance Docker named volume for durable SQLite storage where supported. **Reject:** pretending the free Render filesystem is durable. The Render route is a fallback demo; verify host storage policy before choosing the final deployment.
+
+## Submission review decisions
+
+- Interpret “this week” as Monday through today in UTC, consistent with the session entry and reporting timezone. A seeded boundary test includes an expiry on Monday and excludes the preceding Sunday.
+- Retire the known demo credential and its sessions when an existing demo database is first started with private credentials. Preserve existing private accounts on ordinary restarts. This keeps demo sign-in convenient without carrying public access into private mode.
+- Keep the directory query and pagination on the server. Render the same returned records with a stacked layout on narrow screens so staff can reach timeline and check-in actions at the door. Ignore an old directory response if the user has already navigated elsewhere.
+- Preserve the SQLite transaction model for the take-home. A free VM with retained storage can run this exact stack. Migrating to a network database would require revalidating locking, audit constraints, imports and expiry. Provider details and unverified items are in [the runbook](../RUN.md).

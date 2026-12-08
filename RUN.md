@@ -1,35 +1,43 @@
-# SeatPulse — Every seat counts
+# Run SeatPulse
 
-A dependency-free Python 3.11+ web application with SQLite and a responsive vanilla JavaScript interface. See the original README.md for the employer's unchanged assignment.
+From the directory containing app.py, start Python 3.11 or later. The application has no third-party runtime dependencies.
 
-## Run locally
+```powershell
+$env:DEMO_MODE='1'
+$env:HOST='127.0.0.1'
+python app.py
+```
 
-Linux/macOS: `DEMO_MODE=1 python app.py`
+On Linux or macOS use `DEMO_MODE=1 HOST=127.0.0.1 python3 app.py`. Open [the local app](http://127.0.0.1:8000). Credentials and a goal-by-goal review are in [SUBMISSION.md](SUBMISSION.md). The full seeded session contains expiring holds, so inspect the alert within the holding window on a fresh database.
 
-Windows PowerShell: `$env:DEMO_MODE='1'; python app.py`
+## Configuration
 
-Open http://localhost:8000. Demo organizer: `organizer@seatpulse.demo`; demo staff: `staff@seatpulse.demo`; both use `DemoSeat!2026` in explicit demo mode only. This is intentionally public demo access; never use real attendee information. For non-demo use set `ORGANIZER_PASSWORD` and `STAFF_PASSWORD` before first startup. Existing passwords are not reset on restart. Set `HOLD_MINUTES` to adjust the holding window (default 30 minutes).
+| Variable | Behavior |
+|---|---|
+| DB_PATH | Defaults to seatpulse.db in the working directory and /app/data/seatpulse.db in Docker. Preserve this file to retain changes. |
+| HOLD_MINUTES | Reservation holding window in minutes, default 30. |
+| HOST / PORT | Bind address and port. Defaults are 0.0.0.0 and 8000. |
+| DEMO_MODE | Set to 1 to enable sample seeding and public demo passwords. |
+| ORGANIZER_PASSWORD / STAFF_PASSWORD | Required outside demo mode. On an existing demo database the public passwords are replaced and those users' existing tokens revoked. Other existing passwords are preserved. |
+| SECURE_COOKIE | Set to 1 on HTTPS. Leave unset for local HTTP. |
 
-## Verify
+## Verify locally
 
-`python -m unittest -v`
+```sh
+python -m unittest -v
+python -m pip install playwright
+python -m playwright install chromium
+python browser_check.py
+```
 
-Try the seeded full FinTech session: dismiss its alert, cancel a Reserved attendee, reserve a different email, then inspect Alerts. Sign in as staff and confirm/check in a registration. Remove a staff assignment as organizer, then verify that staff no longer has access. Upload sample-attendees.csv into AI in Enterprise to see independent row results.
+The browser test accepts CHROMIUM_PATH for an existing Chrome/Chromium executable and QA_SCREENSHOTS for a directory of screenshots. Each suite creates its own SQLite file. GitHub Actions runs both suites on push and pull requests. Local checks used Python 3.12.10 and Playwright 1.65.3 with installed Chrome.
 
-## Browser and CI verification
+## Deploying one instance
 
-The HTTP acceptance suite runs with `python -m unittest -v` (eight tests, including a multi-step HTTP workflow). For optional real Chromium checks, install Playwright with `python -m pip install playwright`, run `python -m playwright install chromium`, then `python browser_check.py`. The GitHub Actions workflow runs both suites on push. Direct browser navigation in the assistant environment was blocked; run this on your machine and inspect both roles before claiming a browser pass.
+Run `docker compose up -d --build` on a Docker host. The named volume stores the database across container replacement. The port binds to loopback. Terminate HTTPS at a reverse proxy, configure SECURE_COOKIE=1, then test sign-in, create a reservation, recreate the container and verify the reservation and history. Deleting the named volume erases the database.
 
-## Persistent Docker option
+**Free durable route investigated.** Oracle Cloud documents Always Free compute and 200 GB total of eligible boot and block storage in the account's home region. Choose an Always Free eligible shape and image, keep combined storage within the allowance, and keep Docker's data directory on retained storage. A named volume survives replacing the application container. Host or volume deletion still requires a backup. Eligible compute can be unavailable or reclaimed when idle. Capacity, account eligibility, TLS, restore and a public URL have not been verified. [Oracle Always Free documentation](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
 
-On a single host with Docker Compose: `docker compose up -d --build`. The named volume `seatpulse-data` retains `/app/data/seatpulse.db` across container restarts and replacements; do not run `docker compose down -v` unless you intend to erase demo data. The published port is bound to loopback; use a TLS reverse proxy on a public host and set `SECURE_COOKIE=1`. Use only a verified free host with persistent storage if following the employer's free-tier requirement. This configuration is supplied but not executed in the assistant environment. The HTTP suite verifies persistence across a Python server restart using the same DB file, not a Docker volume restart.
+**Free Render demo.** Publish this repository root, create a Blueprint using render.yaml and open its HTTPS endpoint. The service uses the Dockerfile, platform port and /health. The demo reseeds after a fresh disk. Free Render services cannot attach a persistent disk, and local changes are lost on idle spin-down, restart or redeploy. Free Render Postgres expires after 30 days and would also need an application migration. [Render free hosting](https://render.com/docs/free)
 
-## Deployment
-
-A Dockerfile and Render blueprint are included as a free-tier demonstration route. Push the repository to GitHub, create a Render Blueprint from it, and set the environment values in render.yaml. The free web service may sleep and its filesystem is ephemeral: database changes can disappear on restarts or redeploys. The seeded demo returns on a fresh disk. This is NOT durable production hosting. For durable hosting use a persistent volume on a suitable host or migrate the database to managed PostgreSQL with row locks and database triggers. Set SECURE_COOKIE=1 for HTTPS. Confirm availability and free-tier terms in your hosting account before submission. No live deployment has been performed here.
-
-The code uses a single process and SQLite's write lock. Do not deploy multiple independent replicas against separate databases. The standard-library HTTP server is intended for demonstration, not unrestricted production traffic.
-
-## Review before submission
-
-Read the code, run tests, exercise both roles, verify browser rendering and deployment, document your actual time and prompts, and update SUBMISSION.md with real URLs. Keep subsequent Git commits incremental. Never represent generated work or testing as personal work you did not perform.
+The application uses one database and one server process. The standard-library HTTP server suits a take-home demonstration behind an HTTPS proxy. Production load handling, login throttling and off-host backup recovery require additional work.

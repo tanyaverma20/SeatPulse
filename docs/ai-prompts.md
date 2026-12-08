@@ -22,3 +22,87 @@ Actual user prompts, in order:
 Verification: all six original core tests and one broad HTTP acceptance test passed. The first browser run returned `net::ERR_BLOCKED_BY_ADMINISTRATOR` on localhost; no browser success is claimed. The initial generated version incorrectly blocked deletion of populated sessions and included archived events in dashboard metrics. These actual defects were corrected in the follow-up; the HTTP test checks both. The Render configuration remains a fallback with ephemeral disk risk; Compose persistence is configured but the container runtime was not tested here. The candidate should independently review the generated output and append their actual prompts and corrections.
 
 An eighth automated test subsequently passed, covering session editing, capacity reduction validation and multiple staff assigned to one session.
+
+## December 8, 2026 · Submission verification
+
+### User prompt
+
+```text
+You are a senior full-stack software engineer, QA engineer, UI/UX designer and DevOps engineer.
+
+The current folder contains SeatPulse, my take-home hiring assignment for BUSY Infotech, with a submission deadline of December 11, 2026.
+
+The application has already been developed. Your job is to verify, polish and prepare it for final submission.
+
+Perform the following tasks:
+
+**1. Assignment compliance**
+
+- Read README.md, SUBMISSION.md and all documentation inside docs/.
+- Understand all 10 mandatory assignment goals.
+- Audit the entire codebase against each requirement.
+- Identify and fix any missing functionality or bugs.
+
+**2. Application testing**
+
+- Check Python and other environment requirements.
+- Start the application locally with DEMO_MODE=1.
+- Run all existing automated tests.
+- Install Playwright and Chromium if required.
+- Perform comprehensive browser testing.
+- Test both organizer and check-in staff accounts.
+- Verify all 10 mandatory goals through actual application workflows.
+- Test edge cases, concurrent bookings, CSV imports, authorization and database persistence.
+- Fix any discovered issues and rerun tests.
+
+**3. Outstanding UI/UX**
+
+- Inspect every page visually.
+- Make the application look like a polished, premium enterprise SaaS product rather than a generic student project.
+- Improve typography, spacing, responsive layouts, visual hierarchy, dashboard analytics, empty states and feedback messages where necessary.
+- Preserve all existing functionality.
+- Avoid unnecessary dependencies and overengineering.
+
+**4. Engineering quality**
+
+- Review security, input validation, database transactions and error handling.
+- Ensure there are no exposed secrets, broken links, placeholder buttons or nonfunctional features.
+- Maintain clean, understandable and modular code.
+
+**5. GitHub preparation**
+
+- Preserve the existing Git history.
+- Do not reinitialize the Git repository.
+- Create meaningful incremental commits for genuine changes.
+- Verify that sensitive files and local databases are excluded.
+- Prepare the project for publication at [https://github.com/tanyaverma20/SeatPulse](https://github.com/tanyaverma20/SeatPulse).
+
+**6. Deployment preparation**
+
+- Review the Dockerfile and Render configuration.
+- Ensure compatibility with free hosting.
+- Investigate durable database persistence using a free hosting solution.
+- Do not purchase any paid services.
+
+**7. Documentation**
+
+- Update all five required documentation files.
+- Record this prompt and subsequent AI usage in docs/ai-prompts.md.
+- Document actual technical decisions, trade-offs and test results.
+- Do not fabricate time spent, test results, deployment URLs or personal contributions.
+- Explain the architecture and important engineering decisions so I can confidently defend them in an interview.
+
+Do not simply provide suggestions. Inspect the files, execute commands, make necessary changes and verify the results.
+
+Do not rewrite the entire project unnecessarily. Respect the original assignment constraints and technology guidelines.
+
+My objective is to submit an outstanding, reliable, creative and professionally engineered project that differentiates me from other candidates.
+
+Begin by inspecting the existing project and running it locally. Provide a final report showing what passed, what was improved and any remaining blockers.
+```
+
+### AI-assisted changes and corrections
+
+Codex audited the repository, ran the server and automated suites, modified the application and tests, inspected Playwright screenshots and researched free hosting. The expanded week-boundary fixture initially omitted the required history.note column and failed its first run. Adding the empty note used for status changes fixed the fixture. The first mobile directory screenshot also captured the previous dashboard because the test waited for any heading. The corrected assertion waits for the requested page title. Inspection of the correct screenshot then led to the stacked mobile directory.
+
+The Windows sandbox initially denied localhost connections. The suites passed with loopback permission. Playwright used the installed Chrome executable. Git and MinGit installer downloads failed, so the assistant used Dulwich in the isolated QA environment to create commits in the existing repository. No application runtime dependency was added. All reported local checks were performed by the assistant. Personal candidate contributions and time remain for the candidate to document.
