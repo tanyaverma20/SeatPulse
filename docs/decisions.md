@@ -46,3 +46,15 @@ SeatPulse ultimately cut over to Neon Free using fresh demo data. The hosted red
 Cloud testing ran on a separate Neon branch. The existing Render service now uses the production Neon database. Remote connections enforce certificate and hostname verification using an explicit public CA bundle plus channel binding. The Windows libpq system trust store failed the Neon certificate check during cloud verification. The owner's connection is for schema setup; the running server receives only the restricted role. SQLite's BEGIN IMMEDIATE and PostgreSQL's session row locks provide the same last-seat rule at different lock granularities. A six-client barrier test races for one seat while another session is locked.
 
 The two backends share validation, lifecycle and authorization code. Parameterized statements use a small Psycopg adapter, RETURNING supplies generated IDs, and targeted ON CONFLICT handles repeat assignments. The PostgreSQL run caught a dashboard alias syntax difference; the explicit AS alias works on both engines. The container installs the PostgreSQL driver and bundles both schemas.
+
+## SmartQueue, PulsePass and PulseIQ
+
+- Staff add attendees to a full session's queue from the session card. When a seat opens, the earliest entry receives a timed hold. The normal confirmation, expiry and cancellation rules still apply. A hold consumes capacity immediately, which prevents a direct booking from taking the offered seat. Queue updates and reservation history commit together.
+- Passes contain 192 bits of random data and can be rotated. Issuance is scoped to confirmed registrations. The QR carries only the opaque code. The application stores a digest and validates it under the session lock, then uses the existing check-in transition for one-time redemption.
+- PulseIQ uses explicit denominators. Attendance conversion and expiry divide the corresponding terminal status counts by all registrations in scope. Seats recovered counts expired and cancelled registrations. Waitlist conversion counts queued attendees with a confirmation in their history. Demand is registrations plus unoffered queue entries. Insights are simple rules based on current occupancy and queue length.
+
+## Release safeguards
+
+A shared advisory transaction lock serializes the small set of schedule writes. This prevents two PostgreSQL requests from both observing an empty room or free staff slot. Booking requests continue to use the narrower session lock. A later higher-volume design could partition schedule locks by resource.
+
+The single Render process uses bounded fixed windows for login attempts. Account normalization prevents case variants from bypassing the account limit. The peer limit uses the actual socket address and ignores client-controlled forwarded headers. The trade-off is a shared peer bucket behind a reverse proxy. A distributed limiter would require trusted proxy identity and shared state.

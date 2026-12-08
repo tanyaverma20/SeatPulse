@@ -263,3 +263,249 @@ Provide a concise final submission-readiness report identifying any remaining is
 ```
 
 The candidate supplied the time estimate and reflection. Codex incorporated the statement as written, reconciled the six files with the recorded tests and deployment, and published a documentation-only update.
+
+## Enhancement request
+
+```text
+Act as a principal full-stack engineer, product designer, database architect, security engineer and QA lead.
+
+Upgrade my existing SeatPulse project into an outstanding, distinctive, professionally engineered enterprise SaaS application for the BUSY Infotech hiring assignment.
+
+GitHub: https://github.com/tanyaverma20/SeatPulse
+
+Live application: https://seatpulse-demo.onrender.com
+
+The current application already satisfies all 10 mandatory assignment goals, has passed 16 automated checks, and uses persistent Neon PostgreSQL with verified Render deployment.
+
+My objective is to maximize assignment compliance, backend engineering, database architecture, technical complexity, testing, documentation, deployment quality, UI/UX, creativity and concept uniqueness.
+
+**NON-NEGOTIABLE RULES**
+
+- Create a separate feature/seatpulse-excellence branch.
+- Preserve the existing working production deployment.
+- Never remove or compromise any of the 10 mandatory requirements.
+- Preserve existing Git history.
+- Use free-tier resources only.
+- Never expose credentials.
+- Do not fabricate metrics, test results, personal contributions or time spent.
+- Avoid unnecessary dependencies and overengineering.
+- Prioritize correctness over feature quantity.
+- Do not merge into main until the upgrades have been verified.
+
+**PHASE 1 — SMARTQUEUE**
+
+Implement a transaction-safe automated waitlist.
+
+- Allow attendees to join the waitlist for full sessions.
+- Prevent duplicate waitlist entries.
+- Maintain deterministic queue ordering.
+- Automatically offer available seats when reservations expire or are cancelled.
+- Prevent race conditions during seat allocation.
+- Provide organizer visibility into queue position and history.
+- Enforce role-based authorization.
+- Test simultaneous cancellation, expiry and reservation requests.
+
+**PHASE 2 — PULSEPASS**
+
+Implement secure QR-based attendee check-in.
+
+- Generate unique, non-guessable QR passes.
+- Support scanning through compatible browser cameras where available.
+- Include a manual fallback.
+- Reject invalid, cancelled, expired and duplicate check-ins.
+- Enforce session assignment and authorization.
+- Preserve immutable audit history.
+- Provide a smooth mobile check-in experience.
+
+**PHASE 3 — PULSEIQ**
+
+Build an operational intelligence dashboard.
+
+Include genuinely calculated metrics for:
+
+- Seat utilization.
+- Attendance conversion.
+- Reservation expiry rate.
+- Seats recovered.
+- Waitlist conversion.
+- Session demand.
+- Cancellation trends.
+- Check-in activity.
+
+Create useful rule-based operational insights based on actual application data. Do not represent these as AI predictions unless a real validated prediction system exists.
+
+**PHASE 4 — CONFLICTGUARD**
+
+Implement schedule conflict detection for overlapping room bookings and staff assignments.
+
+Provide understandable warnings and appropriate server-side validation.
+
+**PHASE 5 — PREMIUM UI/UX**
+
+Polish SeatPulse into a cohesive, original enterprise SaaS interface.
+
+Improve:
+
+- Visual hierarchy.
+- Typography.
+- Dashboard layouts.
+- Consistent spacing.
+- Responsive navigation.
+- Accessible color contrast.
+- Keyboard navigation.
+- Loading indicators.
+- Empty states.
+- Error messages.
+- Search and filter interactions.
+- Confirmation dialogs.
+- Mobile workflows.
+
+Maintain the existing SeatPulse branding and use the tagline "Every Seat Counts."
+
+Use restrained visual design rather than excessive gradients, animations or decorative elements.
+
+**PHASE 6 — BACKEND AND DATABASE EXCELLENCE**
+
+Audit the current backend and improve meaningful weaknesses.
+
+Review:
+
+- Transaction isolation.
+- Concurrent reservation handling.
+- Deadlock prevention and recovery.
+- Input validation.
+- Session security.
+- Login rate limiting.
+- Structured logging.
+- Database permissions.
+- SQL injection protection.
+- Query performance.
+- Database indexes.
+- Audit integrity.
+- Connection management.
+
+Use PostgreSQL query analysis where appropriate and document measured findings.
+
+**PHASE 7 — TESTING AND RELIABILITY**
+
+Run the complete existing regression suite.
+
+Add automated tests covering every new feature, including:
+
+- Concurrent waitlist promotion.
+- Duplicate QR check-ins.
+- Invalid QR passes.
+- Schedule conflicts.
+- Unauthorized actions.
+- Database restart and application restart persistence.
+- Backup and restoration using an isolated database.
+- Rate limiting.
+- Mobile and desktop workflows.
+- Accessibility.
+
+Perform controlled load testing within free-tier limits. Report actual measured results, test conditions and limitations.
+
+Do not run destructive tests against the production database.
+
+**PHASE 8 — DEPLOYMENT QUALITY**
+
+Review Docker, Render and Neon configurations.
+
+Implement or verify:
+
+- Application health endpoint.
+- Database readiness checks.
+- Safe error reporting.
+- Deployment rollback procedure.
+- Persistent database recovery.
+- Secure environment variables.
+- CI regression testing.
+
+Preserve the existing free hosting setup. Do not purchase services or use artificial keep-alive mechanisms to circumvent hosting limits.
+
+**PHASE 9 — DOCUMENTATION**
+
+Preserve the original assignment README.
+
+Create a separate professional product overview and reviewer walkthrough containing:
+
+- Product vision.
+- Key differentiators.
+- Architecture diagram.
+- Database relationship diagram.
+- Screenshots of actual application pages.
+- Demo credentials.
+- Setup instructions.
+- Feature walkthrough.
+- Verified testing evidence.
+- Security considerations.
+- Known limitations.
+- Deployment and rollback instructions.
+
+Update SUBMISSION.md and all five mandatory documentation files.
+
+Record this prompt and subsequent AI-assisted development in docs/ai-prompts.md.
+
+Update the actual time-spent reflection only using time I confirm.
+
+**PHASE 10 — FINAL RELEASE**
+
+Audit every original assignment requirement against the upgraded implementation.
+
+Evaluate every new feature for correctness, usefulness and maintainability.
+
+Remove unfinished features rather than shipping broken functionality.
+
+Commit genuine incremental improvements.
+
+Only after successful verification, prepare the branch for merge and deployment approval.
+
+Provide a final report showing:
+
+1. Features implemented.
+2. Actual test results.
+3. Performance measurements.
+4. Security improvements.
+5. Screenshots.
+6. Remaining limitations.
+7. Deployment readiness.
+
+Do not merely provide a plan. Inspect the current project and implement the highest-value improvements.
+
+Prioritize SmartQueue and PulsePass first. Complete the remaining phases only if they can be implemented and verified safely within the assignment deadline.
+```
+
+Codex implemented SmartQueue, PulsePass, PulseIQ and schema readiness on a separate branch. The verification record distinguishes the local enhancement build from the previously verified production deployment.
+
+The first isolated backup run passed schema restoration but the load harness called an instance method on the test class. Codex fixed the harness and reran verification. The final run passed 22 automated tests and both browser suites, restored the logical backup, and verified the queue and pass history again after a PostgreSQL restart. The branch-specific guide records the measured local workload and its limits.
+
+## Release-readiness follow-up
+
+```text
+Continue the existing feature/seatpulse-excellence branch.
+
+SmartQueue, PulsePass and PulseIQ are implemented, and 22 automated checks have passed. Preserve these improvements.
+
+Complete the remaining high-value tasks:
+
+1. Implement ConflictGuard with server-side room and staff scheduling conflict detection.
+2. Implement appropriate login rate limiting and test its behavior.
+3. Perform an accessibility audit covering keyboard navigation, focus management, contrast, accessible labels and mobile workflows.
+4. Refine the interface where necessary, without unnecessary redesign.
+5. Verify the additive PostgreSQL schema migration against an isolated Neon database using the restricted runtime role.
+6. Run regression tests for all ten mandatory goals and all new stretch features.
+7. Review backup, migration and rollback procedures.
+8. Update PRODUCT.md, SUBMISSION.md and the required documentation with genuine results and limitations.
+9. Record this prompt in the AI usage log.
+10. Publish the verified changes to the feature branch and prepare a pull request into main.
+
+Do not alter the live deployment until the migration and release procedure have been verified. Do not purchase resources, expose credentials, fabricate test results or modify actual time spent without my confirmation.
+
+If physical-camera testing requires my participation, provide exact manual verification steps.
+
+Prioritize finishing the release safely over adding more features. Provide a concise final release-readiness report.
+```
+
+Codex implemented transactional schedule validation, sign-in throttling and focused keyboard and labeling improvements. The local run passed 27 checks and both browser suites. The candidate's previously confirmed time entry was retained.
+
+The initial cloud regression found that the old demo seed assigned a staff member to three overlapping sessions. ConflictGuard correctly refused a test that tried to re-add one of those assignments. Codex moved the PulsePass test to a dedicated session to isolate pass authorization from scheduling validation. Existing schedules were preserved by the additive migration. The targeted PulsePass rerun passed on the isolated Neon database, bringing cloud verification to ten passing checks across the two runs.

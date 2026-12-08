@@ -71,8 +71,50 @@ def run():
                         "button", name=re.compile("^" + re.escape(name))
                     ).click()
 
+                page.keyboard.press("Tab")
+                expect(page.get_by_role("link", name="Skip to content")).to_be_focused()
+                page.keyboard.press("Enter")
+                expect(page.get_by_role("main")).to_be_focused()
+                expect(page.get_by_label("Email", exact=True)).to_be_visible()
+                expect(page.get_by_label("Password", exact=True)).to_be_visible()
                 login("organizer")
+                expect(page.get_by_role("navigation", name="Workspace")).to_be_visible()
+                assert page.evaluate(r"""() => {
+                    const lum = c => c.match(/\d+/g).slice(0,3).map(Number).map(n => {
+                        const v=n/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+                    }).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+                    const pairs=[['header strong','header'],['header small','header'],['main .muted','body'],['main button.primary','main button.primary']];
+                    return pairs.every(([fg,bg])=>{
+                        const foreground=lum(getComputedStyle(document.querySelector(fg)).color);
+                        const background=lum(getComputedStyle(document.querySelector(bg)).backgroundColor);
+                        return (Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05)>=4.5;
+                    });
+                }""")
+
+                expect(page.get_by_role("heading", name="PulseIQ")).to_be_visible()
                 capture("02-dashboard")
+                fintech = page.locator("section").filter(
+                    has=page.get_by_role("heading", name="Future of FinTech")
+                )
+                fintech.get_by_role("button", name="Join waitlist").click()
+                queue_dialog = page.locator("dialog")
+                queue_dialog.get_by_label("Attendee name").fill("Waiting attendee")
+                queue_dialog.get_by_label("Attendee email").fill("waiting@example.com")
+                queue_dialog.get_by_role("button", name="Save").click()
+                expect(queue_dialog).not_to_be_visible()
+                fintech.get_by_role("button", name="Waitlist", exact=True).click()
+                expect(
+                    queue_dialog.get_by_text("Queue position 1", exact=False)
+                ).to_be_visible()
+                expect(
+                    page.get_by_role("dialog", name="Session waitlist")
+                ).to_be_visible()
+                capture("10-waitlist")
+                page.keyboard.press("Escape")
+                expect(queue_dialog).not_to_be_visible()
+                expect(
+                    fintech.get_by_role("button", name="Waitlist", exact=True)
+                ).to_be_focused()
                 expect(
                     page.get_by_text("Future of FinTech", exact=True)
                 ).to_be_visible()
@@ -222,7 +264,22 @@ def run():
                 card.get_by_role("button", name="Attendees").click()
                 guest = page.locator("tbody tr").filter(has_text="walkin@example.com")
                 guest.get_by_role("button", name="Confirmed", exact=True).click()
-                guest.get_by_role("button", name="Checked In", exact=True).click()
+                page.once("dialog", lambda dialog: dialog.accept())
+                guest.get_by_role("button", name="Issue pass").click()
+                expect(
+                    dlg.get_by_role("img", name="Attendee check-in QR code")
+                ).to_be_visible()
+                code = dlg.get_by_label("Manual code").input_value()
+                dlg.get_by_role("button", name="Close").click()
+                page.get_by_role("button", name="Scan pass").click()
+                expect(
+                    page.get_by_role("dialog", name="Check in with PulsePass")
+                ).to_be_visible()
+                expect(dlg.get_by_label("Pass code")).to_be_focused()
+                capture("11-mobile-pulsepass")
+                dlg.get_by_label("Pass code").fill(code)
+                dlg.get_by_role("button", name="Check in", exact=True).click()
+                expect(dlg).not_to_be_visible()
                 expect(guest.locator(".pill")).to_have_text("Checked In")
                 assert not errors, errors
                 browser.close()

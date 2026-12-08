@@ -295,6 +295,360 @@ class HttpTests(unittest.TestCase):
             (history[-1]["new_status"], history[-1]["actor"]), ("Expired", "System")
         )
 
+    def test_conflictguard_concurrent_room_and_staff_edits(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        a = self.login("organizer")
+        event = self.call(a, "data")["events"][0]["id"]
+        fields = {
+            "event_id": event,
+            "start_time": "2030-05-04T09:00",
+            "duration": 60,
+            "location": "Guard room",
+            "capacity": 5,
+        }
+
+        def request(title):
+            client = self.login("organizer")
+            req = urllib.request.Request(
+                self.base + "/api/session",
+                data=json.dumps(dict(fields, title=title)).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            try:
+                with client.open(req, timeout=20) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                with error:
+                    self.assertIn("Room conflict", json.load(error)["error"])
+                    return error.code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(pool.map(request, ("Guard A", "Guard B")), [200, 400])
+        first = next(
+            row
+            for row in self.call(a, "data")["sessions"]
+            if row["title"] in ("Guard A", "Guard B")
+        )
+        result = self.call(
+            a, "session", dict(fields, title="Adjacent", start_time="2030-05-04T10:00")
+        )
+        self.assertTrue(result["ok"])
+        self.call(
+            a,
+            "session",
+            dict(
+                fields,
+                title="Offset room",
+                start_time="2030-05-04T10:30+01:00",
+                location=" GUARD ROOM ",
+            ),
+            status=400,
+        )
+        self.call(
+            a, "session", dict(fields, title="Staff overlap", location="Other room")
+        )
+        other = next(
+            row
+            for row in self.call(a, "data")["sessions"]
+            if row["title"] == "Staff overlap"
+        )
+        self.call(
+            a, "assign", {"session_id": first["id"], "user_id": 2, "assigned": True}
+        )
+        error = self.call(
+            a,
+            "assign",
+            {"session_id": other["id"], "user_id": 2, "assigned": True},
+            status=400,
+        )
+        self.assertIn("Staff conflict", error["error"])
+        self.call(
+            a, "assign", {"session_id": first["id"], "user_id": 2, "assigned": False}
+        )
+        self.call(
+            a, "assign", {"session_id": other["id"], "user_id": 2, "assigned": True}
+        )
+        error = self.call(
+            a,
+            "session",
+            dict(fields, id=other["id"], title="Staff overlap", location="guard room"),
+            status=400,
+        )
+        self.assertIn("Room conflict", error["error"])
+        staff = self.login("staff")
+        self.call(staff, "session", dict(fields, title="Forbidden"), status=400)
+
+    def test_login_rate_limit_and_retry_after(self):
+        client = self.client()
+        for i in range(8):
+            self.call(
+                client,
+                "login",
+                {"email": "throttle-probe@example.com", "password": "invalid"},
+                status=400,
+            )
+        request = urllib.request.Request(
+            self.base + "/api/login",
+            data=json.dumps(
+                {"email": "THROTTLE-PROBE@example.com", "password": "invalid"}
+            ).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "X-Forwarded-For": "192.0.2.10",
+            },
+        )
+        with self.assertRaises(urllib.error.HTTPError) as response:
+            client.open(request, timeout=20)
+        with response.exception as error:
+            self.assertEqual(error.code, 429)
+            self.assertTrue(1 <= int(error.headers["Retry-After"]) <= 60)
+        self.assertIsNotNone(self.login("staff"))
+
+    def test_waitlist_expiry_and_concurrent_cancellation(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        a = self.login("organizer")
+        staff = self.login("staff")
+        data = self.call(a, "data")
+        event = data["events"][0]["id"]
+        self.call(
+            a,
+            "session",
+            {
+                "event_id": event,
+                "title": "Queue QA",
+                "start_time": "2026-12-09T12:00",
+                "duration": 60,
+                "location": "Queue QA",
+                "capacity": 2,
+            },
+        )
+        sid = next(
+            item["id"]
+            for item in self.call(a, "data")["sessions"]
+            if item["title"] == "Queue QA"
+        )
+        self.call(a, "assign", {"session_id": sid, "user_id": 2, "assigned": True})
+        original = [
+            self.call(
+                a,
+                "reserve",
+                {"session_id": sid, "name": label, "email": f"{label}@example.com"},
+            )["id"]
+            for label in ("original-a", "original-b")
+        ]
+        self.call(staff, "waitlist", query={"session_id": sid}, status=400)
+        for label in ("first", "second"):
+            self.call(
+                staff,
+                "waitlist",
+                {"session_id": sid, "name": label, "email": f"{label}@example.com"},
+            )
+        self.call(
+            a,
+            "waitlist",
+            {"session_id": sid, "name": "Dup", "email": "FIRST@example.com"},
+            status=400,
+        )
+        if self.postgres_url:
+            from database import connect
+
+            with connect(self.postgres_url) as c:
+                c.execute(
+                    "UPDATE registrations SET expires_at='2000-01-01' WHERE id="
+                    + str(original[0])
+                )
+        else:
+            import sqlite3
+
+            with sqlite3.connect(self.env["DB_PATH"]) as c:
+                c.execute(
+                    "UPDATE registrations SET expires_at='2000-01-01' WHERE id="
+                    + str(original[0])
+                )
+            c.close()
+
+        def cancel():
+            self.call(
+                self.login("staff"),
+                "transition",
+                {"id": original[1], "status": "Cancelled"},
+            )
+
+        def sweep():
+            self.call(self.login("organizer"), "data")
+
+        def reserve():
+            result = self.call(
+                self.login("staff"),
+                "reserve",
+                {"session_id": sid, "name": "New", "email": "new@example.com"},
+                status=400,
+            )
+            self.assertEqual(result["error"], "Session is at capacity")
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            tasks = [pool.submit(fn) for fn in (cancel, sweep, reserve)]
+            for task in tasks:
+                task.result(timeout=20)
+        queue = self.call(a, "waitlist", query={"session_id": sid})
+        self.assertEqual([row["status"] for row in queue], ["Reserved", "Reserved"])
+        regs = self.call(
+            a, "registrations", query={"session_id": sid, "status": "Reserved"}
+        )["items"]
+        self.assertEqual(
+            [row["email"] for row in reversed(regs)],
+            ["first@example.com", "second@example.com"],
+        )
+
+    def test_operational_metrics_and_readiness(self):
+        user = self.login("organizer")
+        initial = self.call(user, "data")
+        target = next(
+            session
+            for session in initial["sessions"]
+            if session["title"] == "Future of FinTech"
+        )
+        self.call(
+            user,
+            "session",
+            {
+                "event_id": target["event_id"],
+                "title": "Metrics QA",
+                "start_time": "2026-12-09T12:30",
+                "duration": 60,
+                "location": "Metrics QA",
+                "capacity": 1,
+            },
+        )
+        sid = next(
+            x["id"]
+            for x in self.call(user, "data")["sessions"]
+            if x["title"] == "Metrics QA"
+        )
+        self.call(
+            user,
+            "reserve",
+            {
+                "session_id": sid,
+                "name": "Metrics original",
+                "email": "metrics-original@example.com",
+            },
+        )
+        initial = self.call(user, "data")
+        self.call(
+            user,
+            "waitlist",
+            {
+                "session_id": sid,
+                "name": "Metrics queue",
+                "email": "metrics@example.com",
+            },
+        )
+        with_waiter = self.call(user, "data")["intelligence"]
+        self.assertEqual(with_waiter["demand"], initial["intelligence"]["demand"] + 1)
+        self.assertEqual(with_waiter["waiting"], initial["intelligence"]["waiting"] + 1)
+        row = self.call(
+            user, "registrations", query={"session_id": sid, "status": "Reserved"}
+        )["items"][0]
+        self.call(user, "transition", {"id": row["id"], "status": "Cancelled"})
+        offered = self.call(
+            user, "registrations", query={"session_id": sid, "q": "metrics@example.com"}
+        )["items"][0]
+        self.call(user, "transition", {"id": offered["id"], "status": "Confirmed"})
+        metrics = self.call(user, "data")
+        self.assertEqual(
+            metrics["intelligence"]["waitlist_converted"],
+            initial["intelligence"]["waitlist_converted"] + 1,
+        )
+        self.assertEqual(
+            metrics["intelligence"]["recovered"],
+            initial["intelligence"]["recovered"] + 1,
+        )
+        self.assertEqual(
+            sum(d["cancelled"] for d in metrics["trend"]),
+            sum(d["cancelled"] for d in initial["trend"]) + 1,
+        )
+        with urllib.request.urlopen(self.base + "/ready", timeout=5) as response:
+            self.assertEqual(json.load(response), {"ready": True})
+
+    def test_pulsepass_scope_rotation_and_concurrent_redemption(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        organizer = self.login("organizer")
+        staff = self.login("staff")
+        data = self.call(organizer, "data")
+        self.call(
+            organizer,
+            "session",
+            {
+                "event_id": data["events"][0]["id"],
+                "title": "PulsePass QA",
+                "start_time": "2030-05-04T14:00",
+                "duration": 60,
+                "location": "Pass QA",
+                "capacity": 5,
+            },
+        )
+        sid = next(
+            row["id"]
+            for row in self.call(organizer, "data")["sessions"]
+            if row["title"] == "PulsePass QA"
+        )
+        self.call(
+            organizer, "assign", {"session_id": sid, "user_id": 2, "assigned": True}
+        )
+
+        def reserve_confirm(email):
+            rid = self.call(
+                organizer,
+                "reserve",
+                {"session_id": sid, "name": "Pass QA", "email": email},
+            )["id"]
+            self.call(organizer, "transition", {"id": rid, "status": "Confirmed"})
+            return rid
+
+        rid = reserve_confirm("pass@example.com")
+        old = self.call(organizer, "pass", {"id": rid})
+        new = self.call(organizer, "pass", {"id": rid})
+        self.assertNotEqual(old["code"], new["code"])
+        self.assertRegex(new["qr"], r"^[A-Za-z0-9+/]+=*$")
+        for code in ("invalid", old["code"]):
+            self.call(staff, "checkin-pass", {"code": code}, status=400)
+        self.call(
+            organizer, "assign", {"session_id": sid, "user_id": 2, "assigned": False}
+        )
+        self.call(staff, "pass", {"id": rid}, status=400)
+        self.call(staff, "checkin-pass", {"code": new["code"]}, status=400)
+        self.call(
+            organizer, "assign", {"session_id": sid, "user_id": 2, "assigned": True}
+        )
+
+        def redeem(_):
+            client = self.login("staff")
+            request = urllib.request.Request(
+                self.base + "/api/checkin-pass",
+                data=json.dumps({"code": new["code"]}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            try:
+                with client.open(request, timeout=20) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                with error:
+                    return error.code
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertCountEqual(pool.map(redeem, range(4)), [200, 400, 400, 400])
+        history = self.call(organizer, "history", query={"id": rid})
+        self.assertEqual(sum(row["new_status"] == "Checked In" for row in history), 1)
+        self.assertEqual(history[-1]["note"], "PulsePass check-in")
+        rid = reserve_confirm("cancel-pass@example.com")
+        code = self.call(organizer, "pass", {"id": rid})["code"]
+        self.call(organizer, "transition", {"id": rid, "status": "Cancelled"})
+        self.call(staff, "checkin-pass", {"code": code}, status=400)
+
 
 if __name__ == "__main__":
     unittest.main()

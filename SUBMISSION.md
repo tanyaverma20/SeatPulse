@@ -53,3 +53,7 @@ Render Free spins down after inactivity, so the first request may take about a m
 | How much time did you actually spend? | I spent approximately 4 hours on this assignment. A significant part of my time went into testing the registration workflows, resolving deployment issues and moving from SQLite to PostgreSQL after identifying the limitations of free hosting. I also spent time understanding the implementation, reviewing AI-assisted changes and documenting the decisions made throughout the project. |
 | What would you do next with another 12 hours? | Verify PostgreSQL backup and recovery and load-test concurrent check-in and registration workflows. Explore an automated waitlist once reliability is established. |
 | What are you least happy with, and why? | The free web service can still have a cold start. Hosted records survived a redeploy, and a backup restore exercise remains outstanding. |
+
+## Optional enhancements on the review branch
+
+The `feature/seatpulse-excellence` branch adds SmartQueue, PulsePass, PulseIQ and ConflictGuard. It also adds login throttling and targeted keyboard and mobile refinements. All 27 local checks passed across SQLite and PostgreSQL, including the original ten-goal workflow. An isolated Neon rehearsal preserved existing rows through two schema applications and passed all ten cloud checks across the initial run and targeted rerun. The live link above points to the independently verified production release. See the separate [product overview and walkthrough](PRODUCT.md) for branch setup, evidence and limitations.

@@ -5,6 +5,8 @@ from urllib.parse import urlparse, parse_qs
 from contextlib import contextmanager
 from pathlib import Path
 import threading
+from time import monotonic
+from math import ceil
 from database import Postgres, connect, InvalidDatabaseValue, DatabaseUnavailable
 
 runtime_env = Path(__file__).with_name(".env.runtime")
@@ -65,6 +67,8 @@ def init():
         if isinstance(c, Postgres):
             # Multiple instances may start against the same empty database.
             c.execute("SELECT pg_advisory_xact_lock(61721001)")
+            c.execute("SELECT id FROM waitlist LIMIT 0")
+            c.execute("SELECT registration_id FROM checkin_passes LIMIT 0")
         else:
             c.executescript(Path(__file__).with_name("schema.sql").read_text())
             if not any(
@@ -122,14 +126,14 @@ def init():
                     "Convention Centre",
                 ),
             ).fetchone()["id"]
-            for title, cap, loc in [
-                ("Future of FinTech", 3, "Hall A"),
-                ("AI in Enterprise", 20, "Hall B"),
-                ("Product Innovation Lab", 15, "Studio C"),
+            for title, cap, loc, start in [
+                ("Future of FinTech", 3, "Hall A", "10:00"),
+                ("AI in Enterprise", 20, "Hall B", "14:00"),
+                ("Product Innovation Lab", 15, "Studio C", "16:00"),
             ]:
                 sid = c.execute(
                     "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?) RETURNING id",
-                    (e, title, day + "T10:00", 60, loc, cap),
+                    (e, title, day + "T" + start, 60, loc, cap),
                 ).fetchone()["id"]
                 c.execute("INSERT INTO assignments VALUES(?,?)", (staff, sid))
                 for i in range(3):
@@ -194,6 +198,7 @@ def expire_session(c, sid):
         audit(c, row["id"], "Reserved", "Expired", None)
     if changed:
         sync(c, sid)
+        offer_seats(c, sid)
 
 
 def expire(c):
@@ -208,9 +213,7 @@ def expire(c):
         expire_session(c, row["session_id"])
 
 
-def reserve(c, sid, name, email, actor):
-    lock_session(c, sid)
-    expire_session(c, sid)
+def attendee_details(name, email):
     name = name.strip()
     email = email.strip().lower()
     require(
@@ -219,6 +222,14 @@ def reserve(c, sid, name, email, actor):
         and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email),
         "Invalid name or email",
     )
+    return name, email
+
+
+def reserve(c, sid, name, email, actor):
+    lock_session(c, sid)
+    expire_session(c, sid)
+    offer_seats(c, sid)
+    name, email = attendee_details(name, email)
     require(
         not one(
             c,
@@ -231,6 +242,10 @@ def reserve(c, sid, name, email, actor):
         c, "SELECT capacity FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)
     )
     require(s and occupancy(c, sid) < s["capacity"], "Session is at capacity")
+    return create_reservation(c, sid, name, email, actor)
+
+
+def create_reservation(c, sid, name, email, actor, note=""):
     t = now()
     expiry = (datetime.now(timezone.utc) + timedelta(minutes=HOLD)).isoformat(
         timespec="seconds"
@@ -239,12 +254,127 @@ def reserve(c, sid, name, email, actor):
         "INSERT INTO registrations(session_id,name,email,status,reserved_at,expires_at) VALUES(?,?,?,'Reserved',?,?) RETURNING id",
         (sid, name, email, t, expiry),
     ).fetchone()["id"]
-    audit(c, rid, None, "Reserved", actor)
+    audit(c, rid, None, "Reserved", actor, note)
     sync(c, sid)
     return rid
 
 
-def transition(c, rid, target, actor):
+def offer_seats(c, sid):
+    # All callers hold the session lock (SQLite already holds the write lock).
+    session = one(
+        c, "SELECT capacity FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)
+    )
+    if not session:
+        return
+    available = session["capacity"] - occupancy(c, sid)
+    if available <= 0:
+        return
+    pending = rows(
+        c,
+        "SELECT id,name,email FROM waitlist WHERE session_id=? AND registration_id IS NULL ORDER BY id LIMIT ?",
+        (sid, available),
+    )
+    for entry in pending:
+        rid = create_reservation(
+            c, sid, entry["name"], entry["email"], None, "Waitlist offer"
+        )
+        c.execute(
+            "UPDATE waitlist SET offered_at=?,registration_id=? WHERE id=?",
+            (now(), rid, entry["id"]),
+        )
+
+
+def join_waitlist(c, sid, name, email, user):
+    lock_session(c, sid)
+    allowed(c, user, sid)
+    expire_session(c, sid)
+    name, email = attendee_details(name, email)
+    session = one(
+        c, "SELECT capacity FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)
+    )
+    require(
+        session and occupancy(c, sid) >= session["capacity"],
+        "Waitlisting is available for full sessions",
+    )
+    require(
+        not one(
+            c,
+            "SELECT id FROM registrations WHERE session_id=? AND email=?",
+            (sid, email),
+        ),
+        "Attendee already registered",
+    )
+    require(
+        not one(
+            c, "SELECT id FROM waitlist WHERE session_id=? AND email=?", (sid, email)
+        ),
+        "Attendee already on waitlist",
+    )
+    return dict(
+        c.execute(
+            "INSERT INTO waitlist(session_id,name,email,joined_at,joined_by) VALUES(?,?,?,?,?) RETURNING id",
+            (sid, name, email, now(), user["id"]),
+        ).fetchone()
+    )
+
+
+def registration_for_action(c, rid, user):
+    r = one(c, "SELECT session_id FROM registrations WHERE id=?", (rid,))
+    require(r, "Registration not found")
+    sid = r["session_id"]
+    lock_session(c, sid)
+    allowed(c, user, sid)
+    require(
+        one(c, "SELECT id FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)),
+        "Session deleted",
+    )
+    return one(c, "SELECT * FROM registrations WHERE id=?", (rid,))
+
+
+def issue_pass(c, rid, user):
+    import base64
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+
+    r = registration_for_action(c, rid, user)
+    require(
+        r["status"] == "Confirmed", "Only confirmed registrations can receive a pass"
+    )
+    code = secrets.token_urlsafe(24)
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    c.execute(
+        "INSERT INTO checkin_passes(registration_id,digest) VALUES(?,?) ON CONFLICT(registration_id) DO UPDATE SET digest=excluded.digest",
+        (rid, digest),
+    )
+    image = qrcode.make(code, image_factory=SvgPathImage)
+    return {"code": code, "qr": base64.b64encode(image.to_string()).decode()}
+
+
+def redeem_pass(c, code, user):
+    require(
+        isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_-]{32}", code.strip()),
+        "Invalid pass",
+    )
+    digest = hashlib.sha256(code.strip().encode()).hexdigest()
+    match = one(
+        c, "SELECT registration_id FROM checkin_passes WHERE digest=?", (digest,)
+    )
+    require(match, "Invalid pass")
+    rid = match["registration_id"]
+    r = registration_for_action(c, rid, user)
+    require(
+        one(
+            c,
+            "SELECT registration_id FROM checkin_passes WHERE registration_id=? AND digest=?",
+            (rid, digest),
+        ),
+        "Pass was replaced",
+    )
+    transition(c, rid, "Checked In", user["id"], note="PulsePass check-in")
+    return {"name": r["name"]}
+
+
+def transition(c, rid, target, actor, *, note="", promote=True):
     r = one(c, "SELECT * FROM registrations WHERE id=?", (rid,))
     require(r, "Registration not found")
     lock_session(c, r["session_id"])
@@ -259,8 +389,10 @@ def transition(c, rid, target, actor):
         f"Cannot move {old} to {target}",
     )
     c.execute("UPDATE registrations SET status=? WHERE id=?", (target, rid))
-    audit(c, rid, old, target, actor)
+    audit(c, rid, old, target, actor, note)
     sync(c, r["session_id"])
+    if target == "Cancelled" and promote:
+        offer_seats(c, r["session_id"])
 
 
 def allowed(c, u, sid):
@@ -284,6 +416,93 @@ def scope(u):
         if u["role"] == "organizer"
         else ("s.id IN (SELECT session_id FROM assignments WHERE user_id=?)", [u["id"]])
     )
+
+
+def schedule_time(value):
+    instant = datetime.fromisoformat(value)
+    return (
+        instant.replace(tzinfo=timezone.utc)
+        if instant.tzinfo is None
+        else instant.astimezone(timezone.utc)
+    )
+
+
+def schedule_conflict(
+    c, sid, event_id, location, start, duration, *, room=True, staff=()
+):
+    start = schedule_time(start)
+    end = start + timedelta(minutes=duration)
+    if room:
+        event = one(c, "SELECT venue FROM events WHERE id=?", (event_id,))
+        require(event, "Event not found")
+        candidates = rows(
+            c,
+            """SELECT s.id,s.title,s.start_time,s.duration
+            FROM sessions s JOIN events e ON e.id=s.event_id
+            WHERE s.id<>? AND s.deleted_at IS NULL
+            AND lower(trim(s.location))=lower(trim(?))
+            AND lower(trim(e.venue))=lower(trim(?))""",
+            (sid, location, event["venue"]),
+        )
+        reject_overlap(candidates, start, end, "Room conflict")
+    for user_id in staff:
+        candidates = rows(
+            c,
+            """SELECT s.id,s.title,s.start_time,s.duration
+            FROM sessions s JOIN assignments a ON a.session_id=s.id
+            WHERE s.id<>? AND s.deleted_at IS NULL AND a.user_id=?""",
+            (sid, user_id),
+        )
+        reject_overlap(candidates, start, end, "Staff conflict")
+
+
+def reject_overlap(candidates, start, end, label):
+    for row in sorted(candidates, key=lambda row: row["id"]):
+        other_start = schedule_time(row["start_time"])
+        other_end = other_start + timedelta(minutes=row["duration"])
+        if start < other_end and other_start < end:
+            raise Error(
+                f"{label}: {row['title']} overlaps ({other_start:%Y-%m-%d %H:%M} to {other_end:%Y-%m-%d %H:%M} UTC)"
+            )
+
+
+class LoginLimiter:
+    """Bounded, single-instance fixed windows. Admission is atomic across threads."""
+
+    def __init__(self, window=60, account_limit=8, peer_limit=120):
+        self.window = window
+        self.account_limit = account_limit
+        self.peer_limit = peer_limit
+        self.buckets = {}
+        self.lock = threading.Lock()
+
+    def admit(self, account, peer):
+        with self.lock:
+            now = monotonic()
+            for key, (_, deadline) in list(self.buckets.items()):
+                if deadline <= now:
+                    del self.buckets[key]
+            keys = (
+                (("account", account), self.account_limit),
+                (("peer", peer), self.peer_limit),
+            )
+            for key, limit in keys:
+                count, deadline = self.buckets.get(key, (0, now + self.window))
+                if count >= limit:
+                    return max(1, ceil(deadline - now))
+            if len(self.buckets) >= 8192:
+                return self.window
+            for key, _ in keys:
+                count, deadline = self.buckets.get(key, (0, now + self.window))
+                self.buckets[key] = (count + 1, deadline)
+            return 0
+
+    def authenticated(self, account):
+        with self.lock:
+            self.buckets.pop(("account", account), None)
+
+
+login_limiter = LoginLimiter()
 
 
 def dispatch(c, u, path, d, method):
@@ -355,6 +574,36 @@ def dispatch(c, u, path, d, method):
                 for h in hist
                 if h["day"] == x["day"] and h["new_status"] == "Checked In"
             )
+        queue = one(
+            c,
+            f"""SELECT count(*) AS joined,
+             count(CASE WHEN w.registration_id IS NULL THEN 1 END) AS pending,
+             count(CASE WHEN EXISTS (
+                 SELECT 1 FROM history h WHERE h.registration_id=w.registration_id
+                 AND h.new_status='Confirmed'
+             ) THEN 1 END) AS converted
+             FROM waitlist w JOIN sessions s ON s.id=w.session_id WHERE {active_where}""",
+            p,
+        )
+        active = {row["status"]: row["count"] for row in stats}
+        intelligence = {
+            "capacity": sum(s["capacity"] for s in active_ss),
+            "occupied": sum(s["occupied"] for s in active_ss),
+            "registrations": sum(active.values()),
+            "checked_in": active.get("Checked In", 0),
+            "expired": active.get("Expired", 0),
+            "recovered": active.get("Expired", 0) + active.get("Cancelled", 0),
+            "demand": sum(active.values()) + queue["pending"],
+            "waitlisted": queue["joined"],
+            "waitlist_converted": queue["converted"],
+            "waiting": queue["pending"],
+        }
+        for day in trend:
+            day["cancelled"] = sum(
+                h["count"]
+                for h in hist
+                if h["day"] == day["day"] and h["new_status"] == "Cancelled"
+            )
         return dict(
             user={"role": u["role"], "email": u["email"]},
             events=events,
@@ -370,6 +619,7 @@ def dispatch(c, u, path, d, method):
             else [],
             stats=stats,
             trend=trend,
+            intelligence=intelligence,
             metrics=[
                 sum(s["start_time"][:10] == today for s in active_ss),
                 trend[-1]["count"],
@@ -424,6 +674,14 @@ def dispatch(c, u, path, d, method):
             "total": total,
             "page": page,
         }
+    if path == "/api/waitlist" and method == "GET":
+        require(org, "Organizer required")
+        allowed(c, u, sid)
+        return rows(
+            c,
+            "SELECT w.id,w.name,w.email,w.joined_at,w.offered_at,r.status FROM waitlist w LEFT JOIN registrations r ON r.id=w.registration_id WHERE w.session_id=? ORDER BY w.id",
+            (sid,),
+        )
     if path == "/api/history":
         r = one(c, "SELECT session_id FROM registrations WHERE id=?", (rid,))
         require(r, "Not found")
@@ -458,6 +716,10 @@ def dispatch(c, u, path, d, method):
         "/api/import",
     ]:
         require(org, "Organizer required")
+    if path in ("/api/event", "/api/session", "/api/assign") and isinstance(
+        c, Postgres
+    ):
+        c.execute("SELECT pg_advisory_xact_lock(61721002)")
     if path in ("/api/assign", "/api/dismiss", "/api/reserve", "/api/import"):
         lock_session(c, sid)
     if path == "/api/session" and rid:
@@ -487,12 +749,29 @@ def dispatch(c, u, path, d, method):
             )
             date.fromisoformat(vals[2])
             date.fromisoformat(vals[3])
+            old_venue = (
+                one(c, "SELECT venue FROM events WHERE id=?", (rid,)) if rid else None
+            )
             c.execute(
                 "UPDATE events SET name=?,description=?,start_date=?,end_date=?,venue=? WHERE id=?"
                 if rid
                 else "INSERT INTO events(name,description,start_date,end_date,venue) VALUES(?,?,?,?,?)",
                 vals + ([rid] if rid else []),
             )
+            if old_venue and old_venue["venue"].strip().lower() != vals[4].lower():
+                for item in rows(
+                    c,
+                    "SELECT id,location,start_time,duration FROM sessions WHERE event_id=? AND deleted_at IS NULL",
+                    (rid,),
+                ):
+                    schedule_conflict(
+                        c,
+                        item["id"],
+                        rid,
+                        item["location"],
+                        item["start_time"],
+                        item["duration"],
+                    )
     elif path == "/api/session":
         if d.get("delete"):
             require(
@@ -508,7 +787,7 @@ def dispatch(c, u, path, d, method):
                 "SELECT id FROM registrations WHERE session_id=? AND status IN ('Reserved','Confirmed')",
                 (rid,),
             ):
-                transition(c, r["id"], "Cancelled", u["id"])
+                transition(c, r["id"], "Cancelled", u["id"], promote=False)
             c.execute(
                 'UPDATE sessions SET deleted_at=?,"full"=0,dismissed=0 WHERE id=?',
                 (now(), rid),
@@ -535,7 +814,48 @@ def dispatch(c, u, path, d, method):
             require(
                 vals[1] and vals[4] and vals[3] > 0 and vals[5] > 0, "Invalid session"
             )
-            datetime.fromisoformat(vals[2])
+            previous = (
+                one(
+                    c,
+                    "SELECT event_id,location,start_time,duration FROM sessions WHERE id=?",
+                    (rid,),
+                )
+                if rid
+                else None
+            )
+            time_changed = not previous or (
+                schedule_time(previous["start_time"]),
+                previous["duration"],
+            ) != (schedule_time(vals[2]), vals[3])
+            room_changed = (
+                not previous
+                or time_changed
+                or (previous["event_id"], previous["location"].strip().lower())
+                != (vals[0], vals[4].lower())
+            )
+            if room_changed or time_changed:
+                staff = (
+                    [
+                        row["user_id"]
+                        for row in rows(
+                            c,
+                            "SELECT user_id FROM assignments WHERE session_id=?",
+                            (rid,),
+                        )
+                    ]
+                    if time_changed
+                    else []
+                )
+                schedule_conflict(
+                    c,
+                    rid,
+                    vals[0],
+                    vals[4],
+                    vals[2],
+                    vals[3],
+                    room=room_changed,
+                    staff=staff,
+                )
             require(
                 not rid or vals[5] >= occupancy(c, rid), "Capacity below occupied seats"
             )
@@ -545,7 +865,9 @@ def dispatch(c, u, path, d, method):
                 else "INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?) RETURNING id",
                 vals + ([rid] if rid else []),
             )
-            sync(c, rid or cur.fetchone()["id"])
+            session_id = rid or cur.fetchone()["id"]
+            sync(c, session_id)
+            offer_seats(c, session_id)
     elif path == "/api/assign":
         require(
             one(c, "SELECT id FROM sessions WHERE id=? AND deleted_at IS NULL", (sid,)),
@@ -557,6 +879,24 @@ def dispatch(c, u, path, d, method):
             one(c, "SELECT id FROM users WHERE id=? AND role='staff'", (uid,)),
             "Invalid staff",
         )
+        if d["assigned"] and not one(
+            c, "SELECT 1 FROM assignments WHERE user_id=? AND session_id=?", (uid, sid)
+        ):
+            item = one(
+                c,
+                "SELECT event_id,location,start_time,duration FROM sessions WHERE id=?",
+                (sid,),
+            )
+            schedule_conflict(
+                c,
+                sid,
+                item["event_id"],
+                item["location"],
+                item["start_time"],
+                item["duration"],
+                room=False,
+                staff=(uid,),
+            )
         c.execute(
             "INSERT INTO assignments VALUES(?,?) ON CONFLICT DO NOTHING"
             if d["assigned"]
@@ -566,6 +906,12 @@ def dispatch(c, u, path, d, method):
     elif path == "/api/dismiss":
         expire_session(c, sid)
         c.execute('UPDATE sessions SET dismissed=1 WHERE id=? AND "full"=1', (sid,))
+    elif path == "/api/waitlist":
+        return join_waitlist(c, sid, d["name"], d["email"], u)
+    elif path == "/api/pass":
+        return issue_pass(c, rid, u)
+    elif path == "/api/checkin-pass":
+        return redeem_pass(c, d.get("code"), u)
     elif path == "/api/reserve":
         allowed(c, u, sid)
         return {"id": reserve(c, sid, d["name"], d["email"], u["id"])}
@@ -627,13 +973,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.handle_request("POST")
 
-    def reply(self, status, data, typ="application/json", cookie=None):
+    def reply(
+        self, status, data, typ="application/json", cookie=None, retry_after=None
+    ):
         b = (json.dumps(data) if typ == "application/json" else data).encode()
         self.send_response(status)
         self.send_header("Content-Type", typ + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if retry_after is not None:
+            self.send_header("Retry-After", str(retry_after))
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
@@ -644,6 +994,14 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/health":
             return self.reply(200, {"ok": True})
+        if path == "/ready":
+            try:
+                with db() as c:
+                    c.execute("SELECT id FROM waitlist LIMIT 0")
+                    c.execute("SELECT registration_id FROM checkin_passes LIMIT 0")
+            except Exception:
+                return self.reply(503, {"ready": False})
+            return self.reply(200, {"ready": True})
         if path == "/":
             return self.reply(
                 200,
@@ -670,6 +1028,23 @@ class Handler(BaseHTTPRequestHandler):
                 require(0 < n <= 2_000_000, "Invalid request length")
                 d = json.loads(self.rfile.read(n))
                 require(isinstance(d, dict), "Expected a JSON object")
+            if path == "/api/login" and method == "POST":
+                email = d["email"].lower().strip()
+                require(
+                    len(email) <= 254
+                    and isinstance(d["password"], str)
+                    and len(d["password"]) <= 1024,
+                    "Invalid credentials",
+                )
+                retry = login_limiter.admit(email, self.client_address[0])
+                if retry:
+                    return self.reply(
+                        429,
+                        {
+                            "error": f"Too many sign-in attempts. Try again in {retry} seconds."
+                        },
+                        retry_after=retry,
+                    )
             with db() as c:
                 # Read paths only sweep in session-ID order. Mutations expire the
                 # target after locking it, avoiding cross-session lock inversions.
@@ -679,13 +1054,14 @@ class Handler(BaseHTTPRequestHandler):
                     u = one(
                         c,
                         "SELECT * FROM users WHERE email=?",
-                        (d["email"].lower().strip(),),
+                        (email,),
+                    )
+                    digest = password(
+                        d["password"],
+                        u["salt"] if u else "00000000000000000000000000000000",
                     )
                     require(
-                        u
-                        and hmac.compare_digest(
-                            u["hash"], password(d["password"], u["salt"])
-                        ),
+                        u and hmac.compare_digest(u["hash"], digest),
                         "Invalid credentials",
                     )
                     c.execute("DELETE FROM tokens WHERE expires<=?", (now(),))
@@ -721,7 +1097,9 @@ class Handler(BaseHTTPRequestHandler):
                         cookie = "token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
                     else:
                         result = dispatch(c, u, path, d, method)
-            if path in ("/api/import", "/api/reserve"):
+            if path == "/api/login" and method == "POST":
+                login_limiter.authenticated(email)
+            if method == "POST":
                 expiry_changed.set()
             self.reply(
                 200,

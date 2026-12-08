@@ -13,3 +13,15 @@ Cancellation, check-in, session deletion, capacity edits and assignment changes 
 Dashboard metrics and history use UTC. “Expired this week” starts on Monday at 00:00 UTC. The chart spans today and the preceding thirteen UTC dates, including zero-count days. The default operating views exclude archived events and deleted sessions. An explicit directory session filter lets an organizer inspect preserved records.
 
 The assignment scope covers event operations. QR codes, waitlists, reminders, public self-service registration and payments were left out. Backup restoration and behavior under sustained load remain unverified.
+
+## Enhancement branch
+
+SmartQueue and PulsePass reuse the PostgreSQL session lock and SQLite write transaction. SmartQueue converts the first waiting entry into a normal timed reservation in the same transaction that releases a seat. PulsePass checks the current digest and staff assignment under the session lock before applying the existing Confirmed → Checked In transition. Mobile browsers with BarcodeDetector and camera permission can scan a pass. Manual entry uses the same endpoint.
+
+The dashboard calculates PulseIQ from role-scoped active sessions, registration statuses, waitlist entries and immutable history. /health remains the HTTP liveness endpoint. /ready checks availability of the two new tables without exposing connection details.
+
+## Scheduling and sign-in safeguards
+
+Schedule edits, assignment changes and venue changes take a PostgreSQL advisory transaction lock before acquiring any session row lock. SQLite uses its existing writer transaction. The server compares half-open UTC intervals, grouping rooms by trimmed, case-insensitive venue and room labels. Scheduling changes can be rejected with the conflicting session title and time. Unchanged legacy schedules are left in place so old records remain editable for unrelated changes.
+
+The HTTP process limits sign-in attempts before opening a database connection. Unknown and known accounts use the same password hash cost. The limiter bounds its in-memory counters and returns Retry-After when it refuses an attempt.
