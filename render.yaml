@@ -1,10 +1,13 @@
 services:
   - type: web
-    name: seatpulse-demo
+    name: seatpulse-pg-preview
+    branch: feature/postgresql-persistence
     runtime: docker
     plan: free
     healthCheckPath: /health
     envVars:
+      - key: DATABASE_URL
+        sync: false
       - key: DEMO_MODE
         value: "1"
       - key: SECURE_COOKIE

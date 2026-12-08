@@ -23,3 +23,7 @@ venv/
 *.pem
 *.key
 data/
+
+# Neon CLI local project link and account-specific settings
+.neon
+.neon/
