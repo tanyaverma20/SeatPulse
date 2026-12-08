@@ -1,0 +1,5 @@
+name,email
+Asha Rao,asha@example.com
+Invalid Person,not-an-email
+Duplicate Asha,asha@example.com
+Dev Shah,dev@example.com

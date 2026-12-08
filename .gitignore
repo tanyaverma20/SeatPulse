@@ -10,3 +10,6 @@ venv/
 .env.*.local
 *.log
 .DS_Store
+
+*.db
+*.db-*

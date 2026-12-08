@@ -1,8 +1,7 @@
 # Architecture
 
-Answer each of these, in your own words, once the system has taken real shape.
+Browser (HTML/CSS/JS) → same-origin JSON HTTP API (Python ThreadingHTTPServer) → SQLite file. The browser renders data and sends actions; the server authenticates cookies, resolves role and session scope, validates inputs and owns all transitions. A worker checks expired holds every 15 seconds, and each API transaction also checks expiry. All components run in one process except the browser. Docker can package the server; the supplied free hosting configuration is demonstration-only because storage is ephemeral.
 
-- What are the moving pieces, and how do they talk to each other?
-- Where does each piece run?
-- What is the request path for one representative user action, end to end?
-- What did you decide *not* to build, and why?
+Reservation request: browser posts session ID and attendee details; server opens BEGIN IMMEDIATE, expires stale holds, resolves token and scope, validates identity and checks duplicate email and active occupancy, inserts registration and immutable history, updates the alert state and commits before returning success. Two simultaneous writers cannot both observe the same last seat. A failed operation rolls back its transaction.
+
+Excluded stretch goals: QR codes, waitlist, reminders, public registration and payment. Correctness and reviewability take priority. No distributed workers or external frontend build pipeline. Production authentication hardening, durable hosting and distributed scalability remain future work.

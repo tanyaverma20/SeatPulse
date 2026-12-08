@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: seatpulse-demo
+    runtime: docker
+    plan: free
+    envVars:
+      - key: DEMO_MODE
+        value: "1"
+      - key: SECURE_COOKIE
+        value: "1"
+      - key: HOLD_MINUTES
+        value: "30"

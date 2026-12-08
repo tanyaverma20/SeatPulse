@@ -1,36 +1,9 @@
-# Decisions
+# Decisions — generated draft for candidate review
 
-Log the decisions that actually shaped this codebase — the ones where a real alternative existed and
-you picked one. At least five entries. For each: what you chose, what you rejected, and why. At least
-one entry must be a decision you later reversed — say what changed your mind. It can be any entry
-below, not necessarily the last one; add a **Later reversed:** line to whichever one it is.
-
-## Decision 1
-
-- **Chose:**
-- **Rejected:**
-- **Why:**
-
-## Decision 2
-
-- **Chose:**
-- **Rejected:**
-- **Why:**
-
-## Decision 3
-
-- **Chose:**
-- **Rejected:**
-- **Why:**
-
-## Decision 4
-
-- **Chose:**
-- **Rejected:**
-- **Why:**
-
-## Decision 5
-
-- **Chose:**
-- **Rejected:**
-- **Why:**
+1. **Choose:** SQLite BEGIN IMMEDIATE for a single instance. **Reject:** unprotected read-then-write occupancy and distributed locks. **Why:** one transaction serializes writes and avoids overbooking without separate infrastructure. Trade-off: global writer contention.
+2. **Choose:** same-origin HTML/JS and Python HTTP API. **Reject:** independent SPA build and API deployment. **Why:** fewer services, no runtime dependencies, straightforward local execution. The standard-library server is not a production-grade edge server.
+3. **Choose:** request-time expiry plus periodic worker. **Reject:** browser timers alone. **Why:** the server remains authoritative even when nobody has the session page open; request-time checks cover worker delays and wake-up.
+4. **Choose:** append-only audit table with DB triggers. **Reject:** editable notes/status logs and cascading deletion. **Why:** the original records are evidence. Session deletion is restricted when history exists; this is a documented limitation against the full delete requirement.
+5. **Choose:** per-session full/dismissed state. **Reject:** permanently dismissed alerts or a new alert on every refresh. **Why:** resetting dismissal only on a full-state transition models capacity episodes.
+6. **Choose:** initially export raw CSV values. **Later reversed:** prefix formula-like cells with an apostrophe. **Why:** spreadsheet software can interpret untrusted attendee fields as formulas. This change is visible in the export-hardening commit; raw display values are retained in the database.
+7. **Choose:** unique normalized attendee email per session, including terminal statuses. **Reject:** silently reopening an old registration. **Why:** the assignment counts already-registered emails as duplicates and does not specify re-registration. A future business decision could allow a new booking attempt linked to the previous one.
