@@ -1,0 +1,45 @@
+"""HTTP tests against an isolated real server (no browser dependency)."""
+import os, subprocess, sys, tempfile, time, urllib.request, urllib.error, socket, json, http.cookiejar, unittest
+from urllib.parse import urlencode
+class HttpTests(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  cls.tmp=tempfile.TemporaryDirectory()
+  with socket.socket() as sock:
+   sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
+  cls.base=f'http://127.0.0.1:{port}'; cls.env={**os.environ,'DEMO_MODE':'1','DB_PATH':cls.tmp.name+'/test.db','PORT':str(port)}
+  cls.start()
+ @classmethod
+ def start(cls):
+  cls.server=subprocess.Popen([sys.executable,'app.py'],env=cls.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  for _ in range(100):
+   try: urllib.request.urlopen(cls.base+'/health',timeout=1).close(); return
+   except OSError: time.sleep(.1)
+  raise RuntimeError('Server did not start')
+ @classmethod
+ def stop(cls): cls.server.terminate();cls.server.wait(timeout=10)
+ @classmethod
+ def tearDownClass(cls): cls.stop();cls.tmp.cleanup()
+ def client(self): return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+ def call(self,client,path,data=None,query=None,status=200):
+  url=self.base+'/api/'+path+('?' + urlencode(query) if query else '')
+  req=urllib.request.Request(url,data=json.dumps(data).encode() if data is not None else None,headers={'Content-Type':'application/json'} if data is not None else {})
+  try: response=client.open(req,timeout=5)
+  except urllib.error.HTTPError as e: response=e
+  with response:
+   body=response.read().decode();self.assertEqual(response.status,status,body);return body if path=='export' else json.loads(body)
+ def login(self,role):
+  c=self.client();self.call(c,'login',{'email':role+'@seatpulse.demo','password':'DemoSeat!2026'});return c
+ def test_all_goals(self):
+  a=self.login('organizer'); b=self.login('staff'); self.call(self.client(),'data',status=401); self.call(b,'event',{'name':'Forbidden'},status=400)
+  self.call(a,'event',{'name':'QA Conference','description':'QA','start_date':'2026-12-08','end_date':'2026-12-09','venue':'QA Hall'}); d=self.call(a,'data'); eid=next(e['id'] for e in d['events'] if e['name']=='QA Conference')
+  self.call(a,'event',{'id':eid,'name':'QA Updated','description':'QA','start_date':'2026-12-08','end_date':'2026-12-09','venue':'QA Hall'}); self.call(a,'session',{'event_id':eid,'title':'QA Lab','start_time':'2026-12-08T12:00','duration':60,'location':'R1','capacity':20}); sid=next(s['id'] for s in self.call(a,'data')['sessions'] if s['title']=='QA Lab')
+  self.call(b,'reserve',{'session_id':sid,'name':'Denied','email':'denied@example.com'},status=400); self.call(a,'assign',{'session_id':sid,'user_id':2,'assigned':True}); self.assertIn(sid,[s['id'] for s in self.call(b,'data')['sessions']]);self.call(b,'session',{'id':sid,'capacity':500},status=400)
+  rid=self.call(b,'reserve',{'session_id':sid,'name':'QA Person','email':'qa@example.com'})['id']; self.call(b,'transition',{'id':rid,'status':'Checked In'},status=400);self.call(b,'transition',{'id':rid,'status':'Confirmed'});self.call(b,'transition',{'id':rid,'status':'Checked In'});self.call(b,'note',{'id':rid,'note':'Arrived'});self.assertEqual(len(self.call(b,'history',query={'id':rid})),4)
+  report=self.call(a,'import',{'session_id':sid,'csv':'name,email\n'+ '\n'.join(f'QA {i},qa{i}@example.com' for i in range(19))+'\nDuplicate,qa@example.com\nInvalid,bad\nOverflow,overflow@example.com'});self.assertEqual([r['result'] for r in report[-3:]],['Duplicate','Invalid','Invalid']);self.assertEqual(sum(r['result']=='Created' for r in report),19)
+  page=self.call(b,'registrations',query={'session_id':sid,'q':'QA','sort':'status','page':1});self.assertEqual(page['total'],20);self.assertEqual(len(page['items']),15);self.assertEqual(len(self.call(b,'registrations',query={'session_id':sid,'page':2})['items']),5);self.assertEqual(self.call(b,'registrations',query={'event_id':eid,'status':'Checked In'})['total'],1);self.assertIn('qa@example.com,Checked In',self.call(b,'export',query={'session_id':sid})); self.assertEqual(len(self.call(a,'data')['trend']),14)
+  self.call(a,'dismiss',{'session_id':sid});self.assertEqual(next(s for s in self.call(a,'data')['sessions'] if s['id']==sid)['dismissed'],1); r=next(r for r in page['items'] if r['status']=='Reserved');self.call(b,'transition',{'id':r['id'],'status':'Cancelled'});self.call(b,'reserve',{'session_id':sid,'name':'Refill','email':'refill@example.com'}); self.assertEqual(next(s for s in self.call(a,'data')['sessions'] if s['id']==sid)['dismissed'],0)
+  before=self.call(a,'data')['metrics'];self.call(a,'event',{'id':eid,'archived':1});self.assertEqual(self.call(a,'registrations',query={'q':'QA Person'})['total'],0);self.assertEqual(self.call(a,'data')['metrics'][3],before[3]-1); self.call(a,'event',{'id':eid,'archived':0});self.assertEqual(self.call(a,'registrations',query={'q':'QA Person'})['total'],1)
+  self.call(a,'assign',{'session_id':sid,'user_id':2,'assigned':False});self.call(b,'history',query={'id':rid},status=400);self.call(a,'session',{'id':sid,'delete':True});data=self.call(a,'data');self.assertNotIn(sid,[s['id'] for s in data['sessions']]);self.assertIn(sid,[s['id'] for s in data['deleted_sessions']]);self.assertEqual(self.call(a,'registrations',query={'session_id':sid,'status':'Reserved'})['total'],0);self.assertEqual(len(self.call(a,'history',query={'id':rid})),4);self.call(a,'reserve',{'session_id':sid,'name':'No','email':'no@example.com'},status=400)
+  self.stop();self.start();a=self.login('organizer');self.assertIn(sid,[s['id'] for s in self.call(a,'data')['deleted_sessions']]);self.assertEqual(len(self.call(a,'history',query={'id':rid})),4);self.call(a,'logout',{});self.call(a,'data',status=401)
+if __name__=='__main__': unittest.main()

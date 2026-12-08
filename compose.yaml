@@ -1,0 +1,20 @@
+services:
+  seatpulse:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DB_PATH: /app/data/seatpulse.db
+      DEMO_MODE: "1"
+      HOLD_MINUTES: "30"
+      SECURE_COOKIE: ${SECURE_COOKIE:-0}
+    volumes:
+      - seatpulse-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  seatpulse-data:
