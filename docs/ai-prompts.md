@@ -207,6 +207,59 @@ Codex verified Tanya's personal CLI account and the named Free organization and 
 
 The isolated retry passed the full workflow, including CSV import and timeline retrieval after an application restart. Against Neon PostgreSQL 18.7, the separate checks also passed for last-seat concurrency, expiry and refill alerts, history permissions and rollback, and automatic worker expiry. An owner connection verified that the audit trigger rejects update, delete and truncate. The initial retry was rejected by automatic review as a possible production mutation. A read-only branch inventory established the separate verification target, and the approved retry constrained the operation to that branch and endpoint. The existing Render health endpoint responded successfully. GitHub refused the push preflight without write credentials.
 
-After the cloud tests passed, Codex initialized the existing empty production neondb, seeded nine demo registrations, verified the restricted role and saved its URL locally in the ignored .env.runtime file. The hosted service cutover and hosted restart check are pending.
+After the cloud tests passed, Codex initialized the existing empty production neondb, seeded nine demo registrations, verified the restricted role and saved its URL locally in the ignored .env.runtime file. At that point, the hosted cutover and restart check were still pending.
 
 After the GitHub connection was restored, Codex published the verified tree and merged it through pull request #1. Codex staged only the restricted database variable with deployment disabled, manually deployed the merged revision and verified both roles. A fresh hosted instance returned the same synthetic reservation and note after redeployment. The test hold was cancelled and the audit trail retained. No credentials were included in the published diff.
+
+## Final submission documentation
+
+```text
+Finalize the SeatPulse submission documentation without making any unnecessary application changes.
+
+### 1. Update the time-spent entry
+
+In the Candidate reflection section of SUBMISSION.md, add the following answer:
+
+"I spent approximately 4 hours on this assignment. A significant part of my time went into testing the registration workflows, resolving deployment issues and moving from SQLite to PostgreSQL after identifying the limitations of free hosting. I also spent time understanding the implementation, reviewing AI-assisted changes and documenting the decisions made throughout the project."
+
+### 2. Update the final testing results
+
+Ensure the documentation accurately reflects the latest verified results:
+
+- All 10 mandatory assignment requirements implemented.
+- All 16 automated checks passed across the initial run and targeted rerun.
+- Desktop and mobile browser testing completed.
+- Both organizer and staff accounts verified on the live application.
+- Exactly one of six concurrent clients successfully claimed the last available seat.
+- PostgreSQL audit history protection verified.
+- Persistent cloud storage using Neon PostgreSQL verified after Render redeployment.
+- Free-tier hosting with no paid resources purchased.
+
+### 3. Final documentation review
+
+Review SUBMISSION.md and all five mandatory documentation files for consistency, accuracy and completeness.
+
+Keep the writing natural, concise, professional and specific to the actual project. Avoid generic AI-style expressions, unnecessary buzzwords, exaggerated claims and repetitive explanations.
+
+Ensure outdated references to SQLite being the production database are corrected. Preserve the historical engineering decisions and genuine AI usage disclosures.
+
+Do not fabricate testing results, personal contributions or time spent.
+
+### 4. GitHub publication
+
+- Preserve the existing Git history.
+- Record this prompt in docs/ai-prompts.md.
+- Commit the final documentation changes with a meaningful commit message.
+- Push the changes to main.
+- Verify that the updated files are publicly accessible.
+
+GitHub: [https://github.com/tanyaverma20/SeatPulse](https://github.com/tanyaverma20/SeatPulse)
+
+Live application: [https://seatpulse-demo.onrender.com](https://seatpulse-demo.onrender.com)
+
+Do not modify the working application, change database settings or trigger an unnecessary redeployment.
+
+Provide a concise final submission-readiness report identifying any remaining issues. The objective is to make the submission complete, genuine, technically sound and professionally presented.
+```
+
+The candidate supplied the time estimate and reflection. Codex incorporated the statement as written, reconciled the six files with the recorded tests and deployment, and published a documentation-only update.

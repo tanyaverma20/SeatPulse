@@ -23,6 +23,8 @@ On December 8, 2026, both demo roles signed in on Render revision `394359c`. A s
 
 ## Assignment verification
 
+All **10 mandatory requirements** are implemented.
+
 | Goal | Observed locally |
 |---|---|
 | 1. Roles | Both accounts signed in through Chrome. Requests from staff to manage an event or session were refused. Logout invalidated the token. |
@@ -36,16 +38,18 @@ On December 8, 2026, both demo roles signed in on Render revision `394359c`. A s
 | 9. Timeline | Browser showed old/new status and the appended note. Tests cover immutable history and retention across server restart. |
 | 10. Alerts | Dismissed a full-session alert. Tests cover a cancellation or expiry freeing a seat and a refill starting a new alert episode. |
 
-On December 8, 2026, all **11 Python tests passed** on Python 3.12.10. Playwright 1.65.3 passed the organizer and check-in staff browser workflow in Chrome 158, including cancellation, replacement booking and check-in at 390 px. The HTTP concurrency test observed one successful reservation and three capacity refusals. The test deliberately aged the reservation deadline to exercise expiry without a thirty-minute wait.
+All **16 automated checks passed** across the initial run and targeted rerun. The full PostgreSQL workflow initially timed out during CSV import at the test client's five-second limit and passed on rerun with a longer deadline. In the Neon last-seat test, exactly one of six concurrent clients succeeded. The runtime role could not update, delete or truncate history, and the audit trigger blocked those same operations when tested through the schema owner.
+
+Playwright completed the organizer and check-in staff workflows in desktop Chrome and at a 390 px mobile viewport. The checks included CSV import and export, booking, cancellation, check-in and timeline notes.
 
 ## Hosting and limits
 
-Render Free spins down after inactivity, so the first request may take about a minute. The hosted app uses Neon Free PostgreSQL in Singapore. The fresh demo seed was used for the cutover. Hosted backup restoration and behavior under sustained production load remain unverified. [Render free hosting](https://render.com/docs/free)
+Render Free spins down after inactivity, so the first request may take about a minute. The hosted app uses Neon Free PostgreSQL in Singapore. The cutover used fresh demo data. Both services use free tiers, and no paid resources were purchased. Hosted backup restoration and behavior under sustained production load remain unverified. [Render free hosting](https://render.com/docs/free)
 
 ## Candidate reflection
 
 | Prompt | Candidate response |
 |---|---|
-| How much time did you actually spend? | Not yet confirmed by the candidate; the 12-hour brief is a budget, not a measured total. |
+| How much time did you actually spend? | I spent approximately 4 hours on this assignment. A significant part of my time went into testing the registration workflows, resolving deployment issues and moving from SQLite to PostgreSQL after identifying the limitations of free hosting. I also spent time understanding the implementation, reviewing AI-assisted changes and documenting the decisions made throughout the project. |
 | What would you do next with another 12 hours? | Verify PostgreSQL backup and recovery and load-test concurrent check-in and registration workflows. Explore an automated waitlist once reliability is established. |
 | What are you least happy with, and why? | The free web service can still have a cold start. Hosted records survived a redeploy, and a backup restore exercise remains outstanding. |

@@ -1,5 +1,7 @@
 # Engineering decisions
 
+## Initial SQLite implementation
+
 1. **Choose:** SQLite BEGIN IMMEDIATE for a single instance. **Reject:** unprotected read-then-write occupancy and distributed locks. **Why:** one transaction serializes writes and avoids overbooking without separate infrastructure. Trade-off: global writer contention.
 2. **Choose:** same-origin HTML/JS and Python HTTP API. **Reject:** independent SPA build and API deployment. **Why:** fewer services, no runtime dependencies, straightforward local execution. The standard-library server is not a production-grade edge server.
 3. **Choose:** request-time expiry plus periodic worker. **Reject:** browser timers alone. **Why:** the server remains authoritative even when nobody has the session page open; request-time checks cover worker delays and wake-up.
@@ -9,27 +11,27 @@
 7. **Choose:** unique normalized attendee email per session, including terminal statuses. **Reject:** silently reopening an old registration. **Why:** the assignment counts already-registered emails as duplicates and does not specify re-registration. A future business decision could allow a new booking attempt linked to the previous one.
 
 8. **Choose:** default dashboard and alert scope excludes archived events and logically deleted sessions. **Reject:** mixing historical sessions into current operating totals. Explicit historical filters retain access for authorized reviewers.
-9. **Choose:** single-instance Docker named volume for durable SQLite storage where supported. **Reject:** pretending the free Render filesystem is durable. The published Render demo uses ephemeral local storage. Compose remains an option on a host with retained disk.
+9. **Choose:** single-instance Docker named volume for durable SQLite storage where supported. **Reject:** pretending the free Render filesystem is durable. The initial Render demo used ephemeral local storage. Compose remains an option on a host with retained disk.
 
 ## Submission review decisions
 
 - Interpret “this week” as Monday through today in UTC, consistent with the session entry and reporting timezone. A seeded boundary test includes an expiry on Monday and excludes the preceding Sunday.
 - Retire the known demo credential and its sessions when an existing demo database is first started with private credentials. Preserve existing private accounts on ordinary restarts. This keeps demo sign-in convenient without carrying public access into private mode.
 - Keep the directory query and pagination on the server. Render the same returned records with a stacked layout on narrow screens so staff can reach timeline and check-in actions at the door. Ignore an old directory response if the user has already navigated elsewhere.
-- Preserve the SQLite transaction model for the take-home. A free VM with retained storage can run this exact stack. Migrating to a network database would require revalidating locking, audit constraints, imports and expiry. Provider details and unverified items are in [the runbook](../RUN.md).
+- Initially preserve the SQLite transaction model for the take-home. A free VM with retained storage can run this exact stack. Migrating to a network database would require revalidating locking, audit constraints, imports and expiry. Provider details and unverified items are in [the runbook](../RUN.md).
 
-## Durable storage after submission
+## Why the project moved to PostgreSQL
 
-**Recommendation.** Evaluate Neon Free in an isolated PostgreSQL deployment before migrating the submitted app. Both providers store database records independently of Render's filesystem and support PostgreSQL transactions, row locks, constraints and triggers. SeatPulse needs only a database connection from its Python server. Existing authentication, HTTP endpoints and the browser can stay as they are.
+Before cutover, Neon Free and Supabase Free were evaluated as external database options. Both providers store database records independently of Render's filesystem and support PostgreSQL transactions, row locks, constraints and triggers. SeatPulse needs only a database connection from its Python server. Existing authentication, HTTP endpoints and the browser can stay as they are.
 
 | Free database | Fit for this demo | Operational limit |
 |---|---|---|
 | Neon Free | No card required. Compute sleeps after five inactive minutes and wakes on the next query with data intact. | 1 GB database storage, 100 CU-hours and 5 GB egress per project. Exhausting monthly compute or egress suspends compute until the allowance resets. [Neon pricing](https://neon.com/pricing) |
 | Supabase Free | 500 MB of PostgreSQL storage, sufficient for the sample data. A session pooler supports IPv4 when a direct IPv6 connection is unavailable. | Free projects pause after a week of inactivity, which adds a recovery step for a reviewer visiting later. Two active projects and 5 GB egress on the free plan. [Supabase pricing](https://supabase.com/pricing) · [Connection options](https://supabase.com/docs/guides/database/connecting-to-postgres) |
 
-Neon's short free restore window makes an independent logical backup important. Keep the project on the free plan. The existing 15-second expiry poll can prevent compute from sleeping while the web service is active. In the prototype, process overdue reservations on access and wake a worker at the next known hold deadline. An earlier new hold must reschedule that wake. Catch up on startup and before capacity-sensitive requests. Measure usage under idle and active conditions before adopting either service.
+Neon's short free restore window makes an independent logical backup important. Keep the project on the free plan. The original 15-second expiry poll could prevent compute from sleeping while the web service was active. In the prototype, process overdue reservations on access and wake a worker at the next known hold deadline. An earlier new hold must reschedule that wake. Catch up on startup and before capacity-sensitive requests. Measure usage under idle and active conditions before adopting either service.
 
-### Migration sequence and risks
+### Original migration plan and risks
 
 1. **Build an isolated adapter.** Keep SQLite as the default. In a separate candidate build, use Psycopg and a server-only TLS connection string from the environment. Replace SQLite parameter markers, row factories, PRAGMAs, lastrowid and INSERT OR IGNORE with PostgreSQL equivalents. Use RETURNING for generated IDs, preserve case-insensitive search and normalized-email uniqueness, and adapt UTC date grouping. Keep response fields compatible with the current browser. Bound connection counts and timeouts. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling)
 2. **Serialize the last-seat decision.** In a READ COMMITTED transaction, lock the session row with SELECT FOR UPDATE before counting occupancy. After acquiring it, recheck assignment, deletion, expiry and registration status. Reserve, confirm, cancel, check in, import, change capacity, dismiss alerts, modify assignments and delete sessions under the same session-lock convention. Expiry uses that lock too. Write the registration, audit entry and alert transition in the same transaction. Acquire multiple session locks in ascending ID order and retry whole transactions only on known rollback errors. A lost acknowledgement requires reconciliation before replay. [PostgreSQL row locks](https://www.postgresql.org/docs/current/explicit-locking.html)
@@ -37,10 +39,10 @@ Neon's short free restore window makes an independent logical backup important. 
 4. **Prove the candidate on disposable data.** Use independent database connections for competing last-seat requests. Verify one winner, expiry versus confirmation, cancellation versus refill, capacity reduction, assignment revocation, mixed imports and atomic rollback of a failed audit write. Check that one session's lock permits booking another. Compare timeline order, UTC metrics and alert dismissals with SQLite. Restart the candidate web process, restore a logical backup into an empty database and compare data again. These are future acceptance checks.
 5. **Cut over only after the candidate passes.** Arrange a short write freeze, including expiry processing, and take a consistent SQLite backup before any Render deploy or restart. If a consistent live backup cannot be obtained, defer the cutover or obtain explicit agreement to start with fresh demo data. Load tables in dependency order, preserve IDs and reset sequences. Compare per-table counts, per-session occupancy, history and alert state. Keep the old build and backup until acceptance. Before reopening writes, a failed check can roll back to the saved SQLite snapshot. After PostgreSQL accepts writes, freeze again and reconcile those changes before rolling back.
 
-The proposal has not been deployed or benchmarked. Both options can supply durable storage at zero cost within their free quotas. Quota exhaustion, downtime and backup recovery remain operational risks.
+SeatPulse ultimately cut over to Neon Free using fresh demo data. The hosted redeploy test verified persistence. Quota exhaustion, downtime and backup recovery remain operational risks.
 
-## Implementation on feature/postgresql-persistence
+## Deployed PostgreSQL implementation
 
-The prototype uses a dedicated Neon development database and a separate Render service configuration. Remote connections enforce certificate and hostname verification using an explicit public CA bundle plus channel binding. The Windows libpq system trust store failed the Neon certificate check during cloud verification. The owner's connection is for schema setup; the running server receives only the restricted role. SQLite's BEGIN IMMEDIATE and PostgreSQL's session row locks provide the same last-seat rule at different lock granularities. A six-client barrier test races for one seat while another session is locked.
+Cloud testing ran on a separate Neon branch. The existing Render service now uses the production Neon database. Remote connections enforce certificate and hostname verification using an explicit public CA bundle plus channel binding. The Windows libpq system trust store failed the Neon certificate check during cloud verification. The owner's connection is for schema setup; the running server receives only the restricted role. SQLite's BEGIN IMMEDIATE and PostgreSQL's session row locks provide the same last-seat rule at different lock granularities. A six-client barrier test races for one seat while another session is locked.
 
 The two backends share validation, lifecycle and authorization code. Parameterized statements use a small Psycopg adapter, RETURNING supplies generated IDs, and targeted ON CONFLICT handles repeat assignments. The PostgreSQL run caught a dashboard alias syntax difference; the explicit AS alias works on both engines. The container installs the PostgreSQL driver and bundles both schemas.

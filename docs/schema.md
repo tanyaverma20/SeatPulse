@@ -1,6 +1,6 @@
 # Schema
 
-SQLite types below match schema.sql; timestamps are ISO text, UTC for generated audit dates. Session start is entered as UTC.
+The table summary applies to PostgreSQL in production and SQLite in local development. Generated IDs use identity columns in PostgreSQL. The SQLite schema uses integer primary keys. Timestamps are ISO text, and generated audit dates and session start times use UTC.
 
 - users: id INTEGER PK, email TEXT UNIQUE, role TEXT CHECK, salt TEXT, hash TEXT.
 - tokens: token TEXT PK, user_id INTEGER FK, expires TEXT.
@@ -12,19 +12,19 @@ SQLite types below match schema.sql; timestamps are ISO text, UTC for generated 
 
 One event has many sessions; one session has many registrations; one registration has many history entries; one user has many tokens and can author many history entries. Staff and sessions have a many-to-many assignment relation.
 
-Database constraints enforce identity, references, valid status and positive capacity. Application enforces role, legal transitions, input validity and occupancy inside an exclusive writer transaction. full/dismissed are deliberately denormalized to track alert episodes. No stored occupancy counter, avoiding drift. Session deletion is logical: deleted_at hides the session, cancels open registrations with audit entries, and removes staff assignments; checked-in and terminal registrations remain available to organizers through an explicit session filter. Existing SQLite databases gain the nullable column on startup.
+Database constraints enforce identity, references, valid status and positive capacity. Application enforces role, legal transitions, input validity and occupancy inside a transaction with a PostgreSQL session row lock or a SQLite write lock. full/dismissed are deliberately denormalized to track alert episodes. No stored occupancy counter, avoiding drift. Session deletion is logical: deleted_at hides the session, cancels open registrations with audit entries, and removes staff assignments; checked-in and terminal registrations remain available to organizers through an explicit session filter. Existing SQLite databases gain the nullable column on startup.
 
-At 100x scale SQLite's single writer (even reads use BEGIN IMMEDIATE), the expiry scan, per-session queries and substring search would become bottlenecks. Move to PostgreSQL, lock a single session row per mutation, index expiry and search paths, batch aggregates, and use a durable background scheduler. Audit actor identity is referenced rather than copied; user emails currently cannot be changed.
+At 100x scale SQLite's single writer (even reads use BEGIN IMMEDIATE), the expiry scan, per-session queries and substring search would become bottlenecks. Production PostgreSQL already locks the affected session row and indexes reserved hold deadlines. Search and dashboard aggregation are candidates for profiling at higher volume. Audit actor identity is referenced rather than copied; user emails currently cannot be changed.
 
 ## Boundaries verified during submission review
 
 A token references a user independently of browser state. Switching an existing public demo account to a private password revokes its existing tokens in the startup transaction. Successful sign-in also removes expired tokens. A role's password hash uses PBKDF2-HMAC-SHA256 and its own random salt.
 
-Occupancy comes from rows in three active statuses. The composite registration index starts with session_id, which helps count active registrations for one session. The expiry worker scans across sessions. A partial index on expires_at for Reserved rows would be worth measuring as that scan grows. Audit transitions store the time they were processed. The dashboard counts observed expiry transitions using history.at, while registrations.expires_at holds the deadline.
+Occupancy comes from rows in three active statuses. The composite registration index starts with session_id, which helps count active registrations for one session. The expiry worker scans across sessions. PostgreSQL uses a partial index on deadlines for Reserved rows. Audit transitions store the time they were processed. The dashboard counts observed expiry transitions using history.at, while registrations.expires_at holds the deadline.
 
 The HTTP restart test reopens the same SQLite path and retrieves a deleted session and its retained timeline. It tests persistence across process replacement. Volume recovery after host loss remains a separate operational check.
 
-## PostgreSQL compatibility notes
+## Earlier PostgreSQL migration proposal
 
 The seven-table model transfers to PostgreSQL with the existing foreign keys, unique constraints and status checks. Use identity keys for SQLite integer primary keys, booleans for integer flags, DATE for event dates and TIMESTAMPTZ for UTC instants. Interpret the existing session-start text as UTC on import. Preserve registration and history IDs, nullable actors, note text, status chronology, and full/dismissed flags. Reset identity sequences after importing explicit IDs. The login-token table can start empty at a planned cutover so users sign in again.
 
@@ -32,6 +32,6 @@ Use a non-owner runtime role with SELECT and INSERT on history and only the sequ
 
 ## Implemented PostgreSQL schema
 
-The PostgreSQL 16 schema on this branch uses identity primary keys, foreign keys, normalized-email uniqueness, positive capacities, status checks and append-only history. In a deliberate change from the earlier proposal, UTC timestamps remain ISO text and flags remain integers to preserve the current query and JSON contracts. Expiry has an additional partial index over deadlines of Reserved rows. An owner initializes the schema. The application connects as seatpulse_app, with table-specific grants and sequence usage. Only SELECT and INSERT are granted on history. A statement-level trigger raises on UPDATE, DELETE or TRUNCATE even when a statement matches no rows. The schema owner remains a trusted administrator.
+The production PostgreSQL schema, tested locally on PostgreSQL 16 and on Neon 18.7, uses identity primary keys, foreign keys, normalized-email uniqueness, positive capacities, status checks and append-only history. In a deliberate change from the earlier proposal, UTC timestamps remain ISO text and flags remain integers to preserve the current query and JSON contracts. Expiry has an additional partial index over deadlines of Reserved rows. An owner initializes the schema. The application connects as seatpulse_app, with table-specific grants and sequence usage. Only SELECT and INSERT are granted on history. A statement-level trigger raises on UPDATE, DELETE or TRUNCATE even when a statement matches no rows. The schema owner remains a trusted administrator.
 
-Initialization seeds an empty development database. It does not import rows from the public SQLite demo. Moving real registrations would require a consistent export, ID-preserving import, sequence reset, count and timeline reconciliation, and a tested rollback before enabling writes.
+The hosted cutover seeded a fresh PostgreSQL database. Earlier SQLite demo records were not imported. Moving real registrations would require a consistent export, ID-preserving import, sequence reset, count and timeline reconciliation, and a tested rollback before enabling writes.
