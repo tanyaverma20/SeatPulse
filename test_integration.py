@@ -5,6 +5,8 @@ from urllib.parse import urlencode
 
 
 class HttpTests(unittest.TestCase):
+    postgres_url = None
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -13,11 +15,13 @@ class HttpTests(unittest.TestCase):
             port = sock.getsockname()[1]
         cls.base = f"http://127.0.0.1:{port}"
         cls.env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k != "DATABASE_URL"},
             "DEMO_MODE": "1",
             "DB_PATH": cls.tmp.name + "/test.db",
             "PORT": str(port),
         }
+        if cls.postgres_url:
+            cls.env["DATABASE_URL"] = cls.postgres_url
         cls.start()
 
     @classmethod
@@ -242,7 +246,13 @@ class HttpTests(unittest.TestCase):
         organizer = self.login("organizer")
         self.call(organizer, "dismiss", {"session_id": 1})
         # Age the fixture without sleeping for the real holding window.
-        with sqlite3.connect(self.env["DB_PATH"]) as connection:
+        if self.postgres_url:
+            from database import connect
+
+            connection = connect(self.postgres_url)
+        else:
+            connection = sqlite3.connect(self.env["DB_PATH"])
+        with connection:
             connection.execute(
                 "UPDATE registrations SET expires_at='2000-01-01' WHERE id=2"
             )

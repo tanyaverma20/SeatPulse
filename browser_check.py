@@ -11,14 +11,22 @@ def run():
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
+        env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+        env.update(DEMO_MODE="1", DB_PATH=tmp + "/test.db", PORT=str(port))
+        pg_url = os.getenv("SEATPULSE_BROWSER_DATABASE_URL")
+        if pg_url:
+            from urllib.parse import urlsplit
+            from database import connect
+
+            if urlsplit(pg_url).path != "/seatpulse_browser_test":
+                raise ValueError("Use a new seatpulse_browser_test database")
+            with connect(pg_url) as connection:
+                if connection.execute("SELECT id FROM users LIMIT 1").fetchone():
+                    raise ValueError("Browser test requires an empty users table")
+            env["DATABASE_URL"] = pg_url
         server = subprocess.Popen(
             [sys.executable, "app.py"],
-            env={
-                **os.environ,
-                "DEMO_MODE": "1",
-                "DB_PATH": tmp + "/test.db",
-                "PORT": str(port),
-            },
+            env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

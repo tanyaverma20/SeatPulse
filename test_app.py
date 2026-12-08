@@ -6,6 +6,9 @@ import app
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
+        from unittest.mock import patch
+
+        self.enterContext(patch.object(app, "DATABASE_URL", None))
         self.tmp = tempfile.TemporaryDirectory()
         app.DB = self.tmp.name + "/test.db"
         app.init()
