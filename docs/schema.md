@@ -42,3 +42,7 @@ The hosted cutover seeded a fresh PostgreSQL database. Earlier SQLite demo recor
 - checkin_passes stores one unique SHA-256 digest per registration. Issuing a new pass replaces that digest. The QR image and plaintext pass are returned only to the authenticated issuer and are not stored. Redemption writes its source into the existing append-only audit timeline.
 
 Use the PostgreSQL schema owner for initialization. The runtime role receives table and sequence privileges required by the two features. Existing history protections stay in effect.
+
+## Scheduling scope
+
+ConflictGuard uses existing event venues, session rooms and times, and the assignments relation. It adds no tables. Archived sessions remain in the conflict scope so an archive cannot conceal a scheduling collision. Logically deleted sessions are excluded. The SQLite and PostgreSQL schemas remain aligned for the two additive enhancement tables.

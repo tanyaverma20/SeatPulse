@@ -478,3 +478,34 @@ Prioritize SmartQueue and PulsePass first. Complete the remaining phases only if
 Codex implemented SmartQueue, PulsePass, PulseIQ and schema readiness on a separate branch. The verification record distinguishes the local enhancement build from the previously verified production deployment.
 
 The first isolated backup run passed schema restoration but the load harness called an instance method on the test class. Codex fixed the harness and reran verification. The final run passed 22 automated tests and both browser suites, restored the logical backup, and verified the queue and pass history again after a PostgreSQL restart. The branch-specific guide records the measured local workload and its limits.
+
+## Release-readiness follow-up
+
+```text
+Continue the existing feature/seatpulse-excellence branch.
+
+SmartQueue, PulsePass and PulseIQ are implemented, and 22 automated checks have passed. Preserve these improvements.
+
+Complete the remaining high-value tasks:
+
+1. Implement ConflictGuard with server-side room and staff scheduling conflict detection.
+2. Implement appropriate login rate limiting and test its behavior.
+3. Perform an accessibility audit covering keyboard navigation, focus management, contrast, accessible labels and mobile workflows.
+4. Refine the interface where necessary, without unnecessary redesign.
+5. Verify the additive PostgreSQL schema migration against an isolated Neon database using the restricted runtime role.
+6. Run regression tests for all ten mandatory goals and all new stretch features.
+7. Review backup, migration and rollback procedures.
+8. Update PRODUCT.md, SUBMISSION.md and the required documentation with genuine results and limitations.
+9. Record this prompt in the AI usage log.
+10. Publish the verified changes to the feature branch and prepare a pull request into main.
+
+Do not alter the live deployment until the migration and release procedure have been verified. Do not purchase resources, expose credentials, fabricate test results or modify actual time spent without my confirmation.
+
+If physical-camera testing requires my participation, provide exact manual verification steps.
+
+Prioritize finishing the release safely over adding more features. Provide a concise final release-readiness report.
+```
+
+Codex implemented transactional schedule validation, sign-in throttling and focused keyboard and labeling improvements. The local run passed 27 checks and both browser suites. The candidate's previously confirmed time entry was retained.
+
+The initial cloud regression found that the old demo seed assigned a staff member to three overlapping sessions. ConflictGuard correctly refused a test that tried to re-add one of those assignments. Codex moved the PulsePass test to a dedicated session to isolate pass authorization from scheduling validation. Existing schedules were preserved by the additive migration. The targeted PulsePass rerun passed on the isolated Neon database, bringing cloud verification to ten passing checks across the two runs.

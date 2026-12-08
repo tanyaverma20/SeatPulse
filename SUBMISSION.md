@@ -56,4 +56,4 @@ Render Free spins down after inactivity, so the first request may take about a m
 
 ## Optional enhancements on the review branch
 
-The `feature/seatpulse-excellence` branch adds SmartQueue, PulsePass and PulseIQ. The live link above points to the independently verified production release. See the separate [product overview and walkthrough](PRODUCT.md) for branch setup, evidence and limitations.
+The `feature/seatpulse-excellence` branch adds SmartQueue, PulsePass, PulseIQ and ConflictGuard. It also adds login throttling and targeted keyboard and mobile refinements. All 27 local checks passed across SQLite and PostgreSQL, including the original ten-goal workflow. An isolated Neon rehearsal preserved existing rows through two schema applications and passed all ten cloud checks across the initial run and targeted rerun. The live link above points to the independently verified production release. See the separate [product overview and walkthrough](PRODUCT.md) for branch setup, evidence and limitations.
