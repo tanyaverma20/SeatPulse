@@ -48,3 +48,83 @@ def transition(c,rid,target,actor):
  r=one(c,'SELECT * FROM registrations WHERE id=?',(rid,)); require(r,'Registration not found'); old=r['status']; require(target in {'Reserved':['Confirmed','Cancelled'],'Confirmed':['Checked In','Cancelled']}.get(old,[]),f'Cannot move {old} to {target}'); c.execute('UPDATE registrations SET status=? WHERE id=?',(target,rid)); audit(c,rid,old,target,actor); sync(c,r['session_id'])
 def allowed(c,u,sid): require(one(c,'SELECT id FROM sessions WHERE id=?',(sid,)) and (u['role']=='organizer' or one(c,'SELECT 1 FROM assignments WHERE user_id=? AND session_id=?',(u['id'],sid))),'Session unavailable or access denied')
 def scope(u): return ('1=1',[]) if u['role']=='organizer' else ('s.id IN (SELECT session_id FROM assignments WHERE user_id=?)',[u['id']])
+def dispatch(c,u,path,d,method):
+ where,p=scope(u); org=u['role']=='organizer'; sid=int(d.get('session_id',0) or 0); rid=int(d.get('id',0) or 0)
+ if path=='/api/data':
+  events=rows(c,'SELECT * FROM events WHERE '+('1=1' if org else 'id IN (SELECT event_id FROM sessions JOIN assignments ON sessions.id=assignments.session_id WHERE user_id=?)'),[] if org else [u['id']]); ss=rows(c,f'SELECT s.*,e.name event_name FROM sessions s JOIN events e ON e.id=s.event_id WHERE {where}',p)
+  for s in ss: s['occupied']=occupancy(c,s['id']); s['staff']=rows(c,'SELECT user_id FROM assignments WHERE session_id=?',(s['id'],))
+  stats=rows(c,f'SELECT r.status,count(*) count FROM registrations r JOIN sessions s ON s.id=r.session_id WHERE {where} GROUP BY r.status',p); today=now()[:10]; week=(datetime.now(timezone.utc)-timedelta(days=6)).date().isoformat(); start=(datetime.now(timezone.utc)-timedelta(days=13)).date().isoformat(); hist=rows(c,f"SELECT substr(h.at,1,10) day,h.new_status,count(*) count FROM history h JOIN registrations r ON r.id=h.registration_id JOIN sessions s ON s.id=r.session_id WHERE {where} AND h.at>=? GROUP BY day,h.new_status",p+[start]); trend=[{'day':(datetime.now(timezone.utc)-timedelta(days=i)).date().isoformat(),'count':0} for i in range(13,-1,-1)]
+  for x in trend: x['count']=sum(h['count'] for h in hist if h['day']==x['day'] and h['new_status']=='Checked In')
+  return dict(user={'role':u['role'],'email':u['email']},events=events,sessions=ss,staff=rows(c,"SELECT id,email FROM users WHERE role='staff'") if org else [],stats=stats,trend=trend,metrics=[sum(s['start_time'][:10]==today for s in ss),trend[-1]['count'],sum(h['count'] for h in hist if h['day']>=week and h['new_status']=='Expired'),sum(s['full'] for s in ss)])
+ if path=='/api/registrations':
+  w=[where]; args=list(p)
+  for key,col in [('event_id','s.event_id'),('session_id','s.id'),('status','r.status')]:
+   if d.get(key): w.append(col+'=?'); args.append(d[key])
+  if d.get('q'): w.append('(r.name LIKE ? OR r.email LIKE ?)'); args.extend(['%'+d['q']+'%']*2)
+  base=' FROM registrations r JOIN sessions s ON s.id=r.session_id WHERE '+' AND '.join(w); order={'status':'r.status','session':'s.title','reserved':'r.reserved_at'}.get(d.get('sort'),'r.reserved_at'); page=max(1,int(d.get('page',1))); total=one(c,'SELECT count(*) n'+base,args)['n']; return {'items':rows(c,'SELECT r.*,s.title session'+base+' ORDER BY '+order+' DESC,r.id DESC LIMIT 15 OFFSET ?',args+[(page-1)*15]),'total':total,'page':page}
+ if path=='/api/history':
+  r=one(c,'SELECT session_id FROM registrations WHERE id=?',(rid,)); require(r,'Not found'); allowed(c,u,r['session_id']); return rows(c,"SELECT h.*,coalesce(u.email,'System') actor FROM history h LEFT JOIN users u ON u.id=h.actor_id WHERE registration_id=? ORDER BY h.id",(rid,))
+ if path=='/api/export':
+  allowed(c,u,sid); f=io.StringIO(); w=csv.writer(f); w.writerow(['name','email','status']); w.writerows([tuple(r.values()) for r in rows(c,'SELECT name,email,status FROM registrations WHERE session_id=?',(sid,))]); return f.getvalue()
+ require(method=='POST','Method not allowed')
+ if path in ['/api/event','/api/session','/api/assign','/api/dismiss','/api/import']: require(org,'Organizer required')
+ if path=='/api/event':
+  if 'archived' in d: c.execute('UPDATE events SET archived=? WHERE id=?',(int(d['archived']),rid))
+  else:
+   vals=[str(d.get(k,'')).strip() for k in ('name','description','start_date','end_date','venue')]; require(all(vals) and vals[2]<=vals[3],'Required fields or invalid dates'); datetime.fromisoformat(vals[2]); datetime.fromisoformat(vals[3]); c.execute('UPDATE events SET name=?,description=?,start_date=?,end_date=?,venue=? WHERE id=?' if rid else 'INSERT INTO events(name,description,start_date,end_date,venue) VALUES(?,?,?,?,?)',vals+([rid] if rid else []))
+ elif path=='/api/session':
+  if d.get('delete'): require(not one(c,'SELECT id FROM registrations WHERE session_id=?',(rid,)),'Cannot delete session with registration history'); c.execute('DELETE FROM sessions WHERE id=?',(rid,))
+  else:
+   vals=[int(d['event_id']),d['title'].strip(),d['start_time'],int(d['duration']),d['location'].strip(),int(d['capacity'])]; require(vals[1] and vals[4] and vals[3]>0 and vals[5]>0,'Invalid session'); datetime.fromisoformat(vals[2]); require(not rid or vals[5]>=occupancy(c,rid),'Capacity below occupied seats'); cur=c.execute('UPDATE sessions SET event_id=?,title=?,start_time=?,duration=?,location=?,capacity=? WHERE id=?' if rid else 'INSERT INTO sessions(event_id,title,start_time,duration,location,capacity) VALUES(?,?,?,?,?,?)',vals+([rid] if rid else [])); sync(c,rid or cur.lastrowid)
+ elif path=='/api/assign':
+  uid=int(d['user_id']); require(one(c,"SELECT id FROM users WHERE id=? AND role='staff'",(uid,)),'Invalid staff'); c.execute('INSERT OR IGNORE INTO assignments VALUES(?,?)' if d['assigned'] else 'DELETE FROM assignments WHERE user_id=? AND session_id=?',(uid,sid))
+ elif path=='/api/dismiss': c.execute('UPDATE sessions SET dismissed=1 WHERE id=? AND full=1',(sid,))
+ elif path=='/api/reserve': allowed(c,u,sid); return {'id':reserve(c,sid,d['name'],d['email'],u['id'])}
+ elif path in ['/api/transition','/api/note']:
+  r=one(c,'SELECT * FROM registrations WHERE id=?',(rid,)); require(r,'Not found'); allowed(c,u,r['session_id']);
+  if path.endswith('note'): require(d['note'].strip(),'Empty note'); audit(c,rid,None,None,u['id'],d['note'].strip())
+  else: transition(c,rid,d['status'],u['id'])
+ elif path=='/api/import':
+  allowed(c,u,sid); result=[]; reader=csv.DictReader(io.StringIO(d['csv'].lstrip('\ufeff'))); require(reader.fieldnames and {'name','email'}<=set(reader.fieldnames),'CSV needs name,email headers')
+  for i,r in enumerate(reader,2):
+   try: reserve(c,sid,r.get('name') or '',r.get('email') or '',u['id']); result.append({'row':i,'result':'Created'})
+   except Error as e: result.append({'row':i,'result':'Duplicate' if str(e)=='Duplicate email' else 'Invalid','reason':str(e)})
+  return result
+ else: raise Error('Unknown action')
+ return {'ok':True}
+class Handler(BaseHTTPRequestHandler):
+ def do_GET(self): self.handle_request('GET')
+ def do_POST(self): self.handle_request('POST')
+ def reply(self,status,data,typ='application/json',cookie=None):
+  b=(json.dumps(data) if typ=='application/json' else data).encode(); self.send_response(status); self.send_header('Content-Type',typ+'; charset=utf-8'); self.send_header('Content-Length',str(len(b))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff');
+  if cookie: self.send_header('Set-Cookie',cookie)
+  self.end_headers(); self.wfile.write(b)
+ def handle_request(self,method):
+  url=urlparse(self.path); path=url.path
+  if path=='/': return self.reply(200,Path(__file__).with_name('index.html').read_text(),'text/html')
+  try:
+   d={k:v[0] for k,v in parse_qs(url.query).items()}; token=next((x.strip()[6:] for x in self.headers.get('Cookie','').split(';') if x.strip().startswith('token=')),''); cookie=None
+   if method=='POST':
+    require(self.headers.get('Content-Type','').startswith('application/json'),'JSON required'); n=int(self.headers.get('Content-Length',0)); require(n<=2_000_000,'Request too large'); d=json.loads(self.rfile.read(n))
+   with db() as c:
+    expire(c)
+    if path=='/api/login' and method=='POST':
+     u=one(c,'SELECT * FROM users WHERE email=?',(d['email'].lower().strip(),)); require(u and hmac.compare_digest(u['hash'],password(d['password'],u['salt'])),'Invalid credentials'); token=secrets.token_urlsafe(32); c.execute('INSERT INTO tokens VALUES(?,?,?)',(token,u['id'],(datetime.now(timezone.utc)+timedelta(hours=12)).isoformat(timespec='seconds'))); result={'ok':True}; cookie='token='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'+('; Secure' if os.getenv('SECURE_COOKIE')=='1' else '')
+    else:
+     u=one(c,'SELECT u.* FROM users u JOIN tokens t ON t.user_id=u.id WHERE t.token=? AND t.expires>?',(token,now()));
+     if not u: return self.reply(401,{'error':'Sign in required'})
+     if path=='/api/logout' and method=='POST': c.execute('DELETE FROM tokens WHERE token=?',(token,)); result={'ok':True}; cookie='token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'
+     else: result=dispatch(c,u,path,d,method)
+   self.reply(200,result,'text/csv' if path=='/api/export' else 'application/json',cookie)
+  except (Error,ValueError,KeyError,TypeError,sqlite3.IntegrityError) as e: self.reply(400,{'error':str(e)})
+  except Exception as e: print(repr(e),flush=True); self.reply(500,{'error':'Unexpected server error'})
+def worker():
+ import time
+ while True:
+  try:
+   with db() as c: expire(c)
+  except Exception as e: print('Expiry worker:',e,flush=True)
+  time.sleep(15)
+if __name__=='__main__':
+ import threading
+ init(); threading.Thread(target=worker,daemon=True).start(); ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8000'))),Handler).serve_forever()
