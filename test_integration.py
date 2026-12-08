@@ -578,12 +578,33 @@ class HttpTests(unittest.TestCase):
 
         organizer = self.login("organizer")
         staff = self.login("staff")
+        data = self.call(organizer, "data")
+        self.call(
+            organizer,
+            "session",
+            {
+                "event_id": data["events"][0]["id"],
+                "title": "PulsePass QA",
+                "start_time": "2030-05-04T14:00",
+                "duration": 60,
+                "location": "Pass QA",
+                "capacity": 5,
+            },
+        )
+        sid = next(
+            row["id"]
+            for row in self.call(organizer, "data")["sessions"]
+            if row["title"] == "PulsePass QA"
+        )
+        self.call(
+            organizer, "assign", {"session_id": sid, "user_id": 2, "assigned": True}
+        )
 
         def reserve_confirm(email):
             rid = self.call(
                 organizer,
                 "reserve",
-                {"session_id": 2, "name": "Pass QA", "email": email},
+                {"session_id": sid, "name": "Pass QA", "email": email},
             )["id"]
             self.call(organizer, "transition", {"id": rid, "status": "Confirmed"})
             return rid
@@ -596,12 +617,12 @@ class HttpTests(unittest.TestCase):
         for code in ("invalid", old["code"]):
             self.call(staff, "checkin-pass", {"code": code}, status=400)
         self.call(
-            organizer, "assign", {"session_id": 2, "user_id": 2, "assigned": False}
+            organizer, "assign", {"session_id": sid, "user_id": 2, "assigned": False}
         )
         self.call(staff, "pass", {"id": rid}, status=400)
         self.call(staff, "checkin-pass", {"code": new["code"]}, status=400)
         self.call(
-            organizer, "assign", {"session_id": 2, "user_id": 2, "assigned": True}
+            organizer, "assign", {"session_id": sid, "user_id": 2, "assigned": True}
         )
 
         def redeem(_):
