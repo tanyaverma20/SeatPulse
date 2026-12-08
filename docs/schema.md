@@ -35,3 +35,10 @@ Use a non-owner runtime role with SELECT and INSERT on history and only the sequ
 The production PostgreSQL schema, tested locally on PostgreSQL 16 and on Neon 18.7, uses identity primary keys, foreign keys, normalized-email uniqueness, positive capacities, status checks and append-only history. In a deliberate change from the earlier proposal, UTC timestamps remain ISO text and flags remain integers to preserve the current query and JSON contracts. Expiry has an additional partial index over deadlines of Reserved rows. An owner initializes the schema. The application connects as seatpulse_app, with table-specific grants and sequence usage. Only SELECT and INSERT are granted on history. A statement-level trigger raises on UPDATE, DELETE or TRUNCATE even when a statement matches no rows. The schema owner remains a trusted administrator.
 
 The hosted cutover seeded a fresh PostgreSQL database. Earlier SQLite demo records were not imported. Moving real registrations would require a consistent export, ID-preserving import, sequence reset, count and timeline reconciliation, and a tested rollback before enabling writes.
+
+## Enhancement branch tables
+
+- waitlist stores an ID, session foreign key, attendee name and normalized email, join timestamp and actor, optional offer timestamp, and the linked reservation. The session/email pair is unique. The partial session/ID index covers entries awaiting an offer. A linked reservation remains visible in queue history with its current status.
+- checkin_passes stores one unique SHA-256 digest per registration. Issuing a new pass replaces that digest. The QR image and plaintext pass are returned only to the authenticated issuer and are not stored. Redemption writes its source into the existing append-only audit timeline.
+
+Use the PostgreSQL schema owner for initialization. The runtime role receives table and sequence privileges required by the two features. Existing history protections stay in effect.

@@ -13,3 +13,9 @@ Cancellation, check-in, session deletion, capacity edits and assignment changes 
 Dashboard metrics and history use UTC. “Expired this week” starts on Monday at 00:00 UTC. The chart spans today and the preceding thirteen UTC dates, including zero-count days. The default operating views exclude archived events and deleted sessions. An explicit directory session filter lets an organizer inspect preserved records.
 
 The assignment scope covers event operations. QR codes, waitlists, reminders, public self-service registration and payments were left out. Backup restoration and behavior under sustained load remain unverified.
+
+## Enhancement branch
+
+SmartQueue and PulsePass reuse the PostgreSQL session lock and SQLite write transaction. SmartQueue converts the first waiting entry into a normal timed reservation in the same transaction that releases a seat. PulsePass checks the current digest and staff assignment under the session lock before applying the existing Confirmed → Checked In transition. Mobile browsers with BarcodeDetector and camera permission can scan a pass. Manual entry uses the same endpoint.
+
+The dashboard calculates PulseIQ from role-scoped active sessions, registration statuses, waitlist entries and immutable history. /health remains the HTTP liveness endpoint. /ready checks availability of the two new tables without exposing connection details.
