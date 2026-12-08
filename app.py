@@ -52,12 +52,13 @@ def dispatch(c,u,path,d,method):
  where,p=scope(u); org=u['role']=='organizer'; sid=int(d.get('session_id',0) or 0); rid=int(d.get('id',0) or 0)
  if path=='/api/data':
   events=rows(c,'SELECT * FROM events WHERE '+('1=1' if org else 'id IN (SELECT event_id FROM sessions JOIN assignments ON sessions.id=assignments.session_id WHERE user_id=?)'),[] if org else [u['id']]); ss=rows(c,f'SELECT s.*,e.name event_name FROM sessions s JOIN events e ON e.id=s.event_id WHERE {where}',p)
-  for s in ss: s['occupied']=occupancy(c,s['id']); s['staff']=rows(c,'SELECT user_id FROM assignments WHERE session_id=?',(s['id'],))
+  for s in ss: s['occupied']=occupancy(c,s['id']); s['staff']=rows(c,'SELECT user_id FROM assignments WHERE session_id=?',(s['id'],)); s['breakdown']=rows(c,'SELECT status,count(*) count FROM registrations WHERE session_id=? GROUP BY status',(s['id'],))
   stats=rows(c,f'SELECT r.status,count(*) count FROM registrations r JOIN sessions s ON s.id=r.session_id WHERE {where} GROUP BY r.status',p); today=now()[:10]; week=(datetime.now(timezone.utc)-timedelta(days=6)).date().isoformat(); start=(datetime.now(timezone.utc)-timedelta(days=13)).date().isoformat(); hist=rows(c,f"SELECT substr(h.at,1,10) day,h.new_status,count(*) count FROM history h JOIN registrations r ON r.id=h.registration_id JOIN sessions s ON s.id=r.session_id WHERE {where} AND h.at>=? GROUP BY day,h.new_status",p+[start]); trend=[{'day':(datetime.now(timezone.utc)-timedelta(days=i)).date().isoformat(),'count':0} for i in range(13,-1,-1)]
   for x in trend: x['count']=sum(h['count'] for h in hist if h['day']==x['day'] and h['new_status']=='Checked In')
   return dict(user={'role':u['role'],'email':u['email']},events=events,sessions=ss,staff=rows(c,"SELECT id,email FROM users WHERE role='staff'") if org else [],stats=stats,trend=trend,metrics=[sum(s['start_time'][:10]==today for s in ss),trend[-1]['count'],sum(h['count'] for h in hist if h['day']>=week and h['new_status']=='Expired'),sum(s['full'] for s in ss)])
  if path=='/api/registrations':
   w=[where]; args=list(p)
+  if not d.get('event_id') and not d.get('session_id'): w.append('s.event_id IN (SELECT id FROM events WHERE archived=0)')
   for key,col in [('event_id','s.event_id'),('session_id','s.id'),('status','r.status')]:
    if d.get(key): w.append(col+'=?'); args.append(d[key])
   if d.get('q'): w.append('(r.name LIKE ? OR r.email LIKE ?)'); args.extend(['%'+d['q']+'%']*2)
@@ -65,7 +66,7 @@ def dispatch(c,u,path,d,method):
  if path=='/api/history':
   r=one(c,'SELECT session_id FROM registrations WHERE id=?',(rid,)); require(r,'Not found'); allowed(c,u,r['session_id']); return rows(c,"SELECT h.*,coalesce(u.email,'System') actor FROM history h LEFT JOIN users u ON u.id=h.actor_id WHERE registration_id=? ORDER BY h.id",(rid,))
  if path=='/api/export':
-  allowed(c,u,sid); f=io.StringIO(); w=csv.writer(f); w.writerow(['name','email','status']); w.writerows([tuple(r.values()) for r in rows(c,'SELECT name,email,status FROM registrations WHERE session_id=?',(sid,))]); return f.getvalue()
+  allowed(c,u,sid); f=io.StringIO(); w=csv.writer(f); w.writerow(['name','email','status']); w.writerows([tuple(('\''+v if v and v[0] in '=+-@\t\r' else v) for v in r.values()) for r in rows(c,'SELECT name,email,status FROM registrations WHERE session_id=?',(sid,))]); return f.getvalue()
  require(method=='POST','Method not allowed')
  if path in ['/api/event','/api/session','/api/assign','/api/dismiss','/api/import']: require(org,'Organizer required')
  if path=='/api/event':
