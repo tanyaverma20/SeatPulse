@@ -35,7 +35,7 @@ On December 8, 2026, both demo roles signed in on Render revision `394359c`. A s
 
 ## Enhancement branch scope
 
-The branch prioritizes SmartQueue and PulsePass, then adds operational metrics and schema readiness. Verification starts with the original assignment workflow and adds concurrent promotion and redemption, role checks, desktop and mobile browser flows, and isolated recovery. The follow-up added ConflictGuard, login throttling, a targeted accessibility audit and an isolated migration rehearsal. The isolated Neon migration ran twice and preserved the seeded baseline. All ten cloud checks passed across the initial run and the targeted pass rerun. The live release requires approval and its own backup and cutover checklist. A broader production hardening pass remains outside this release. The candidate's confirmed time estimate remains in SUBMISSION.md.
+The branch prioritizes SmartQueue and PulsePass, then adds operational metrics and schema readiness. Verification starts with the original assignment workflow and adds concurrent promotion and redemption, role checks, desktop and mobile browser flows, and isolated recovery. The follow-up added ConflictGuard, login throttling, a targeted accessibility audit and an isolated migration rehearsal. The isolated Neon migration ran twice and preserved the seeded baseline. All ten cloud checks passed across the initial run and the targeted pass rerun. At that stage, the live release still required approval and its own backup and cutover checklist. A broader production hardening pass remains outside this release. The candidate's confirmed time estimate remains in SUBMISSION.md.
 
 ## Excellence production cutover
 
@@ -43,4 +43,4 @@ After release approval, the production backup was encrypted and restore-tested. 
 
 ## Final reliability audit
 
-The audit branch verified local and isolated Neon behavior and collected a bounded production read sample. Physical-device QR and screen-reader testing, release approval and any deployment remain separate. The candidate's confirmed time entry was preserved.
+The audit branch verified local and isolated Neon behavior and collected a bounded production read sample. After approval, the reliability release went live on December 9, 2026. The candidate reported eight physical QR checks passed on an iPhone 13 with Safari. Physical Android and screen-reader testing remain open. See the [reliability audit](reliability-audit.md) for the 29 local checks, 58 audited accessibility states and separate local and hosted timings. The candidate's confirmed time entry was preserved.

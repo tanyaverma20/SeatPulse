@@ -647,3 +647,9 @@ The first Windows resource probe measured the virtual-environment launcher alone
 The candidate approved merging and deploying PR #3 and reported eight successful physical-camera checks on iPhone 13 Safari on the isolated HTTPS preview. Safari's version was unrecorded and the candidate asked that physical Android testing not be claimed. The prompt asked to preserve the existing Neon records, audit history, Auto-Deploy setting and confirmed time entry, verify production and measure a bounded workload, publish the release results and remove the temporary preview after verification.
 
 Codex checked the approved head and CI, captured an encrypted read-only Neon baseline, merged PR #3, deployed its exact merge revision and ran hosted checks using synthetic records and a simulated Chromium camera. It compared existing Neon records, sampled four authenticated dashboard reads, suspended the preview and prepared the release documentation. The candidate performed and reported the physical-device checks.
+
+## Final candidate reflections and submission consistency
+
+The candidate supplied replacement answers for all three reflection questions, kept the confirmed four-hour entry and asked for a documentation-only consistency pass. The prompt asked to preserve historical results, links and formatting and to accurately represent 29 local automated checks, 58 audited accessibility states, eight iPhone 13 Safari checks and the measured dashboard results. It also requested a commit to main titled `docs: finalize candidate reflections and submission consistency`, verification of public access and a clean working tree, and no changes to the application, database or deployment.
+
+Codex inserted the candidate's supplied wording, checked it against the release evidence, and updated stale descriptions of the release and remaining tests. The candidate supplied the personal reflections and reported the physical-device results.

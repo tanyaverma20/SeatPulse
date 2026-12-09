@@ -26,6 +26,6 @@ Schedule edits, assignment changes and venue changes take a PostgreSQL advisory 
 
 The HTTP process limits sign-in attempts before opening a database connection. Unknown and known accounts use the same password hash cost. The limiter bounds its in-memory counters and returns Retry-After when it refuses an attempt.
 
-## Reliability candidate
+## Reliability release
 
 The dashboard groups session registrations and assignments in two scoped queries, then assembles occupancy, status and staff data from the results. PostgreSQL uses the driver to set READ COMMITTED at transaction start. PulsePass loads the fallback decoder from the same origin only when native QR detection is unavailable or fails. Camera decoding is local and preserves the existing server authorization and audit transaction.
