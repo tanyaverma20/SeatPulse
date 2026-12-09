@@ -58,3 +58,7 @@ The two backends share validation, lifecycle and authorization code. Parameteriz
 A shared advisory transaction lock serializes the small set of schedule writes. This prevents two PostgreSQL requests from both observing an empty room or free staff slot. Booking requests continue to use the narrower session lock. A later higher-volume design could partition schedule locks by resource.
 
 The single Render process uses bounded fixed windows for login attempts. Account normalization prevents case variants from bypassing the account limit. The peer limit uses the actual socket address and ignores client-controlled forwarded headers. The trade-off is a shared peer bucket behind a reverse proxy. A distributed limiter would require trusted proxy identity and shared state.
+
+## Reliability audit decisions
+
+The dashboard grouped queries cut read round trips and improved latency over the same loopback fixture. The workload did not justify new indexes, pooling, or a provider migration. PulsePass uses a versioned and lazily loaded ZXing fallback. It adds image-context bytes while keeping the decoder off the normal dashboard load path. See the [measured audit results](reliability-audit.md).

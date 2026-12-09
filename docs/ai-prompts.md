@@ -558,3 +558,86 @@ Commit and push documentation changes only. Do not modify the application or red
 ```
 
 Codex updated the candidate reflections and reconciled the verification and hosting notes with the recorded release evidence. The confirmed time entry was preserved.
+
+## Reliability, accessibility and performance audit
+
+```text
+Perform the final SeatPulse Reliability, Accessibility and Production Performance Audit.
+
+The existing SeatPulse Excellence application is live, with all 10 mandatory requirements, four advanced features, 27 local automated checks and 10 isolated Neon checks already verified.
+
+GitHub: [https://github.com/tanyaverma20/SeatPulse](https://github.com/tanyaverma20/SeatPulse)\
+Live application: [https://seatpulse-demo.onrender.com](https://seatpulse-demo.onrender.com)
+
+Create a separate branch named feature/final-reliability-audit. Preserve the working production release.
+
+**PHASE 1 — QR compatibility**
+
+- Review the existing PulsePass camera implementation.
+- Improve compatibility across supported mobile browsers, including those without native BarcodeDetector support, using a maintained QR decoding fallback if appropriate.
+- Preserve manual code entry.
+- Test permission denial, invalid QR codes, duplicate redemption, camera initialization and camera shutdown.
+- Perform automated camera simulation where supported.
+- Clearly distinguish simulated camera testing from actual physical-device verification.
+- Provide exact instructions for physical phone-camera testing.
+
+**PHASE 2 — Comprehensive accessibility audit**
+
+Target WCAG 2.2 AA.
+
+- Run axe-core accessibility checks on every major page and dialog for both roles.
+- Audit desktop and mobile layouts.
+- Verify keyboard-only navigation, focus visibility, focus restoration, accessible names, semantic landmarks, table headers, form validation, screen-reader announcements and color contrast.
+- Check text resizing, responsive reflow, reduced-motion preferences and touch target sizes.
+- Fix verified accessibility violations.
+- Report remaining limitations instead of claiming complete WCAG compliance without sufficient evidence.
+
+**PHASE 3 — Performance and sustained-load testing**
+
+- Create a reproducible performance testing script.
+- Test sustained dashboard reads, registration creation, check-ins, waitlist promotions and concurrent last-seat reservations against an isolated representative environment.
+- Measure median latency, p95, p99, throughput, error rates and resource utilization where available.
+- Check for database connection leaks, deadlocks and performance degradation.
+- Inspect PostgreSQL query plans and improve indexes only where measurements justify changes.
+- Perform a small, bounded hosted smoke workload within provider limits.
+- Do not stress-test the shared production database or disrupt the live demo.
+- Distinguish local, isolated cloud and production measurements.
+
+**PHASE 4 — Cold-start optimization**
+
+- Measure actual cold-start and warm-response times.
+- Review application initialization, Docker image size, dependency loading and database connection startup.
+- Optimize unnecessary startup work.
+- Provide a clear cold-start message in reviewer documentation.
+- Investigate legitimate free hosting alternatives only if they provide demonstrably better reliability without introducing migration risks.
+- Do not use artificial keep-alive requests to circumvent provider restrictions.
+- Do not purchase resources.
+
+**PHASE 5 — Final regression verification**
+
+- Rerun all existing mandatory and stretch-feature tests.
+- Add tests for every meaningful correction.
+- Verify SmartQueue, PulsePass, PulseIQ and ConflictGuard.
+- Verify database integrity, restricted runtime permissions and immutable audit history.
+- Preserve the realistic synthetic demo dataset.
+
+**PHASE 6 — Final release and documentation**
+
+- Update PRODUCT.md, SUBMISSION.md and relevant mandatory documentation.
+- Record this prompt and actual AI usage.
+- Report measured before-and-after results.
+- Preserve genuine Git history and confirmed personal time entries.
+- Prepare a pull request after all regression checks pass.
+- Deploy only after release verification and approval.
+- Verify the live application following deployment.
+
+Do not add unrelated features, unnecessarily redesign the UI, expose credentials or fabricate test results.
+
+Execute the audit and implement justified improvements rather than simply providing recommendations.
+
+The final report must distinguish completed improvements, independently verified results, manual tests still required and unavoidable free-tier limitations.
+```
+
+Codex implemented a same-origin QR fallback and tested camera lifecycle behavior with synthetic frames in Chromium. It ran the axe suite across both roles, reduced dashboard database round trips, and measured baseline and candidate workloads in disposable PostgreSQL databases. The production check used a short read-only application sample and did not alter the demo dataset.
+
+The first Windows resource probe measured the virtual-environment launcher alone. Codex changed it to sample the process tree and repeated the candidate workload. Production cold-start state could not be confirmed, so the first observed HTTPS timing was recorded without a cold-start claim.

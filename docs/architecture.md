@@ -25,3 +25,7 @@ The dashboard calculates PulseIQ from role-scoped active sessions, registration 
 Schedule edits, assignment changes and venue changes take a PostgreSQL advisory transaction lock before acquiring any session row lock. SQLite uses its existing writer transaction. The server compares half-open UTC intervals, grouping rooms by trimmed, case-insensitive venue and room labels. Scheduling changes can be rejected with the conflicting session title and time. Unchanged legacy schedules are left in place so old records remain editable for unrelated changes.
 
 The HTTP process limits sign-in attempts before opening a database connection. Unknown and known accounts use the same password hash cost. The limiter bounds its in-memory counters and returns Retry-After when it refuses an attempt.
+
+## Reliability candidate
+
+The dashboard groups session registrations and assignments in two scoped queries, then assembles occupancy, status and staff data from the results. PostgreSQL uses the driver to set READ COMMITTED at transaction start. PulsePass loads the fallback decoder from the same origin only when native QR detection is unavailable or fails. Camera decoding is local and preserves the existing server authorization and audit transaction.

@@ -103,3 +103,7 @@ On December 8, 2026, the existing Render Free service deployed revision `5f462c8
 - Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera check remains pending.
 
 The rollback target is Render deploy `dep-dcbvp040916s73e7tjdg` at `394359c`. The Excellence deploy is `dep-dcc0kstg1s2s73avatvg`.
+
+## Reliability audit candidate
+
+The reliability branch adds an on-demand QR decoder for browsers without native QR detection, focused accessibility refinements and batched dashboard queries. Its local, isolated Neon and production baseline results are documented in the [reliability audit](docs/reliability-audit.md). The current live release can take about a minute to wake after a free-tier idle period. The phone checklist in the audit applies to an approved HTTPS preview of the candidate.

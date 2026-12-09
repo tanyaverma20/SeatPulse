@@ -7,3 +7,7 @@
 !database.py
 !schema.postgres.sql
 !requirements.txt
+
+!vendor/
+!vendor/zxing-0.23.0.min.js
+!vendor/ZXing-LICENSE.txt

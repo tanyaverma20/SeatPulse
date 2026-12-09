@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from contextlib import contextmanager
+from collections import Counter, defaultdict
 from pathlib import Path
 import threading
 from time import monotonic
@@ -36,8 +37,10 @@ def password(p, s):
 @contextmanager
 def db():
     if DATABASE_URL is not None:
+        from psycopg import IsolationLevel
+
         with connect(DATABASE_URL) as connection:
-            connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            connection.isolation_level = IsolationLevel.READ_COMMITTED
             yield Postgres(connection)
         return
     c = sqlite3.connect(DB, timeout=20)
@@ -62,13 +65,17 @@ def one(c, q, p=()):
     return c.execute(q, p).fetchone()
 
 
+def check_schema(c):
+    c.execute("""SELECT (SELECT id FROM waitlist LIMIT 0),
+        (SELECT registration_id FROM checkin_passes LIMIT 0)""")
+
+
 def init():
     with db() as c:
         if isinstance(c, Postgres):
             # Multiple instances may start against the same empty database.
             c.execute("SELECT pg_advisory_xact_lock(61721001)")
-            c.execute("SELECT id FROM waitlist LIMIT 0")
-            c.execute("SELECT registration_id FROM checkin_passes LIMIT 0")
+            check_schema(c)
         else:
             c.executescript(Path(__file__).with_name("schema.sql").read_text())
             if not any(
@@ -526,30 +533,47 @@ def dispatch(c, u, path, d, method):
             f"SELECT s.*,e.name event_name FROM sessions s JOIN events e ON e.id=s.event_id WHERE {where} AND s.deleted_at IS NULL",
             p,
         )
-        for s in ss:
-            s["occupied"] = occupancy(c, s["id"])
-            s["staff"] = rows(
-                c, "SELECT user_id FROM assignments WHERE session_id=?", (s["id"],)
-            )
-            s["breakdown"] = rows(
-                c,
-                "SELECT status,count(*) count FROM registrations WHERE session_id=? GROUP BY status",
-                (s["id"],),
-            )
         active_where = (
             where
             + " AND s.deleted_at IS NULL AND s.event_id IN (SELECT id FROM events WHERE archived=0)"
         )
-        active_ss = [
-            s
-            for s in ss
-            if any(e["id"] == s["event_id"] and not e["archived"] for e in events)
-        ]
-        stats = rows(
+        scoped = where + " AND s.deleted_at IS NULL"
+        assignments = defaultdict(list)
+        for item in rows(
             c,
-            f"SELECT r.status,count(*) count FROM registrations r JOIN sessions s ON s.id=r.session_id WHERE {active_where} GROUP BY r.status",
+            f"""SELECT a.session_id,a.user_id FROM assignments a
+                JOIN sessions s ON s.id=a.session_id WHERE {scoped}
+                ORDER BY a.user_id""",
             p,
-        )
+        ):
+            assignments[item["session_id"]].append({"user_id": item["user_id"]})
+        breakdown = defaultdict(list)
+        for item in rows(
+            c,
+            f"""SELECT r.session_id,r.status,count(*) AS count FROM registrations r
+                JOIN sessions s ON s.id=r.session_id WHERE {scoped}
+                GROUP BY r.session_id,r.status ORDER BY r.status""",
+            p,
+        ):
+            breakdown[item["session_id"]].append(
+                {"status": item["status"], "count": item["count"]}
+            )
+        active_events = {e["id"] for e in events if not e["archived"]}
+        status_totals = Counter()
+        active_ss = []
+        for session in ss:
+            sid = session["id"]
+            session["staff"] = assignments[sid]
+            session["breakdown"] = breakdown[sid]
+            counts = {row["status"]: row["count"] for row in session["breakdown"]}
+            session["occupied"] = sum(counts.get(status, 0) for status in ACTIVE)
+            if session["event_id"] in active_events:
+                active_ss.append(session)
+                status_totals.update(counts)
+        stats = [
+            {"status": status, "count": count}
+            for status, count in sorted(status_totals.items())
+        ]
         today = now()[:10]
         report_date = date.fromisoformat(today)
         week = (report_date - timedelta(days=report_date.weekday())).isoformat()
@@ -974,13 +998,19 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request("POST")
 
     def reply(
-        self, status, data, typ="application/json", cookie=None, retry_after=None
+        self,
+        status,
+        data,
+        typ="application/json",
+        cookie=None,
+        retry_after=None,
+        cache="no-store",
     ):
         b = (json.dumps(data) if typ == "application/json" else data).encode()
         self.send_response(status)
         self.send_header("Content-Type", typ + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         if retry_after is not None:
             self.send_header("Retry-After", str(retry_after))
@@ -992,13 +1022,20 @@ class Handler(BaseHTTPRequestHandler):
     def handle_request(self, method):
         url = urlparse(self.path)
         path = url.path
+        if path == "/assets/zxing-0.23.0.min.js" and method == "GET":
+            asset = Path(__file__).with_name("vendor") / "zxing-0.23.0.min.js"
+            return self.reply(
+                200,
+                asset.read_text(encoding="utf-8"),
+                "text/javascript",
+                cache="public, max-age=31536000, immutable",
+            )
         if path == "/health":
             return self.reply(200, {"ok": True})
         if path == "/ready":
             try:
                 with db() as c:
-                    c.execute("SELECT id FROM waitlist LIMIT 0")
-                    c.execute("SELECT registration_id FROM checkin_passes LIMIT 0")
+                    check_schema(c)
             except Exception:
                 return self.reply(503, {"ready": False})
             return self.reply(200, {"ready": True})
