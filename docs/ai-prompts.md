@@ -641,3 +641,9 @@ The final report must distinguish completed improvements, independently verified
 Codex implemented a same-origin QR fallback and tested camera lifecycle behavior with synthetic frames in Chromium. It ran the axe suite across both roles, reduced dashboard database round trips, and measured baseline and candidate workloads in disposable PostgreSQL databases. The production check used a short read-only application sample and did not alter the demo dataset.
 
 The first Windows resource probe measured the virtual-environment launcher alone. Codex changed it to sample the process tree and repeated the candidate workload. Production cold-start state could not be confirmed, so the first observed HTTPS timing was recorded without a cold-start claim.
+
+## Final reliability release — December 9, 2026
+
+The candidate approved merging and deploying PR #3 and reported eight successful physical-camera checks on iPhone 13 Safari on the isolated HTTPS preview. Safari's version was unrecorded and the candidate asked that physical Android testing not be claimed. The prompt asked to preserve the existing Neon records, audit history, Auto-Deploy setting and confirmed time entry, verify production and measure a bounded workload, publish the release results and remove the temporary preview after verification.
+
+Codex checked the approved head and CI, captured an encrypted read-only Neon baseline, merged PR #3, deployed its exact merge revision and ran hosted checks using synthetic records and a simulated Chromium camera. It compared existing Neon records, sampled four authenticated dashboard reads, suspended the preview and prepared the release documentation. The candidate performed and reported the physical-device checks.

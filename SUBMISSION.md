@@ -61,10 +61,17 @@ On December 8, 2026, the existing Render Free service deployed revision `5f462c8
 - Both demo roles signed in. Anonymous access and unassigned staff actions were refused.
 - A cancellation promoted the first waiting attendee and reactivated the capacity alert. Assigned staff confirmed the booking and used the manual PulsePass form in a 390 px mobile browser. Invalid codes and replay were rejected, and the audit timeline retained the check-in and note.
 - PulseIQ reflected the cancellation and waitlist conversion. ConflictGuard rejected room and staff overlaps. Hosted checks also covered event edit, archive and restore, session edit and logical deletion of a new empty fixture, assignments, directory filters, mixed CSV import and export, and the dashboard.
-- Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera check remains pending.
+- Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera results are recorded in the reliability release below.
 
 Render and Neon remained on free tiers. No paid resources were purchased. See the [product walkthrough](PRODUCT.md) for release and camera checks.
 
-## Reliability audit candidate
+## Reliability release
 
-The separate audit branch passed 29 local automated checks, both desktop/mobile browser regressions, three focused isolated Neon checks and the simulated camera suite. Axe reported zero tagged violations in 58 tested states. The published live release remains the verified Excellence build. See the [audit report](docs/reliability-audit.md) for performance results and remaining physical-camera and accessibility checks.
+[PR #3](https://github.com/tanyaverma20/SeatPulse/pull/3) passed GitHub Actions and was merged with its commits intact. Render Free deployed `d63e261` on December 9, 2026. Auto-Deploy remained off. The release required no schema changes.
+
+- Hosted checks passed for `/health`, `/ready`, both roles and staff scoping, SmartQueue promotion and capacity alert reactivation, PulsePass software QR decoding with a simulated camera, PulseIQ trends and conversion metrics, and ConflictGuard room and staff overlap rejection.
+- Hosted checks also covered event and session management, staff assignment, booking and status changes, registration filters, notes and history, and mixed CSV import and export. Automatic expiry and last-seat concurrency were verified in the regression suite.
+- The production Neon comparison retained all 82 existing registrations, 206 audit entries and the other pre-release records. The new synthetic check-in and note were confirmed in Neon and the test event was archived.
+- Four authenticated HTTPS dashboard reads succeeded, with a median of 352.4 ms and a range of 291.0–534.4 ms. This was a warm smoke sample.
+
+The candidate reported eight passing physical-camera checks on an iPhone 13 with Safari on the isolated HTTPS preview. The Safari version was unrecorded. Physical Android testing remains open. The preview was suspended after production verification. See the [reliability audit](docs/reliability-audit.md) for evidence and limitations.

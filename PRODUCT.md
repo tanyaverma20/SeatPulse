@@ -23,7 +23,7 @@ Open [localhost:8000](http://127.0.0.1:8000). The two public demo accounts are `
 ## Reviewer walkthrough
 
 1. **SmartQueue.** On a full session, choose **Join waitlist** and enter a synthetic attendee. Open **Waitlist** as organizer to see the queue position. Cancel a reserved attendee in the directory. The earliest waiting attendee receives a normal timed reservation, and the queue displays when it was offered and its current status. Confirm it through the directory. There is no external notification delivery.
-2. **PulsePass.** Confirm a second synthetic attendee, choose **Issue pass**, and share the displayed QR or manual code privately. From Registrations, choose **Scan pass**. Use the camera on browsers that support QR detection or enter the code manually. Staff can redeem passes only for their assigned sessions. A used, rotated or cancelled pass cannot admit an attendee. The confirmation and check-in transitions remain visible in the timeline.
+2. **PulsePass.** Confirm a second synthetic attendee, choose **Issue pass**, and share the displayed QR or manual code privately. From Registrations, choose **Scan pass**. Use the camera with native QR detection or SeatPulse’s on-demand decoder, or enter the code manually. Staff can redeem passes only for their assigned sessions. A used, rotated or cancelled pass cannot admit an attendee. The confirmation and check-in transitions remain visible in the timeline.
 3. **PulseIQ.** Open Dashboard to see utilization, attendance conversion, expiry, recovered seats, waitlist conversion and total demand. The existing 14-day check-in chart and the new cancellation breakdown use audit timestamps. A capacity or queue message reflects current operational data.
 
 4. **ConflictGuard.** Create an overlapping session in the same venue and room, or assign a staff member to two overlapping sessions. The server identifies the conflicting session and its UTC time. A session may start at the exact minute another ends. Room conflicts span events at the same normalized venue; staff conflicts span venues.
@@ -83,11 +83,11 @@ Production followed this procedure. A seven-table logical snapshot was encrypted
 
 ## Limits
 
-Camera scanning depends on browser support and permissions. Manual entry is always available. Automatic offers are visible to staff and require ordinary confirmation. Sign-in throttling is per process. It allows eight attempts per normalized account and 120 per socket peer per 60-second window, then returns HTTP 429 with Retry-After. A shared reverse proxy can make the peer ceiling apply across visitors, and restarts reset counters. The targeted browser audit did not cover screen readers or every color combination. The browser workflow exercises the manual fallback rather than a physical camera. Local tests do not establish Neon network latency or production capacity.
+Camera scanning depends on browser support and permissions. Manual entry is always available. Automatic offers are visible to staff and require ordinary confirmation. Sign-in throttling is per process. It allows eight attempts per normalized account and 120 per socket peer per 60-second window, then returns HTTP 429 with Retry-After. A shared reverse proxy can make the peer ceiling apply across visitors, and restarts reset counters. The targeted browser audit did not cover screen readers or every color combination. The automated browser workflow exercises manual entry and simulated camera input. Local tests do not establish Neon network latency or production capacity.
 
 ## Physical-camera check
 
-1. Open [live SeatPulse](https://seatpulse-demo.onrender.com) on HTTPS on a phone whose browser supports BarcodeDetector. A phone visiting a plain HTTP LAN address may not have camera access.
+1. Open [live SeatPulse](https://seatpulse-demo.onrender.com) on HTTPS on a phone whose browser can grant camera access. A phone visiting a plain HTTP LAN address may not have camera access.
 2. As organizer, confirm a synthetic attendee in a session assigned to the demo staff user. Open **Issue pass** and display the QR on another screen.
 3. On the phone, sign in as the assigned staff user. Open **Registrations → Scan pass → Use camera**, grant permission, and point the camera at the QR. Verify that the code is captured and the camera stops.
 4. Select **Check in**. Verify the registration and its timeline. Scan the same QR again and confirm it is rejected. Open the scanner again, dismiss it with **Close**, and verify the camera indicator turns off.
@@ -100,10 +100,19 @@ On December 8, 2026, the existing Render Free service deployed revision `5f462c8
 - Both demo roles signed in. Anonymous access and unassigned staff actions were refused.
 - A cancellation promoted the first waiting attendee and reactivated the capacity alert. Assigned staff confirmed the booking and used the manual PulsePass form in a 390 px mobile browser. Invalid codes and replay were rejected, and the audit timeline retained the check-in and note.
 - PulseIQ reflected the cancellation and waitlist conversion. ConflictGuard rejected room and staff overlaps. Hosted checks also covered event edit, archive and restore, session edit and logical deletion of a new empty fixture, assignments, directory filters, mixed CSV import and export, and the dashboard.
-- Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera check remains pending.
+- Pre-deploy user, event, session, assignment, registration and history records were retained. The synthetic event was archived. Automatic expiry was tested in isolation. The physical phone-camera results are recorded in the reliability release below.
 
-The rollback target is Render deploy `dep-dcbvp040916s73e7tjdg` at `394359c`. The Excellence deploy is `dep-dcc0kstg1s2s73avatvg`.
+The pre-Excellence rollback target was Render deploy `dep-dcbvp040916s73e7tjdg` at `394359c`. The Excellence deploy is `dep-dcc0kstg1s2s73avatvg`.
 
-## Reliability audit candidate
+## Reliability release
 
-The reliability branch adds an on-demand QR decoder for browsers without native QR detection, focused accessibility refinements and batched dashboard queries. Its local, isolated Neon and production baseline results are documented in the [reliability audit](docs/reliability-audit.md). The current live release can take about a minute to wake after a free-tier idle period. The phone checklist in the audit applies to an approved HTTPS preview of the candidate.
+[PR #3](https://github.com/tanyaverma20/SeatPulse/pull/3) passed GitHub Actions and was merged with its commits intact. Render Free deployed `d63e261` on December 9, 2026. Auto-Deploy remained off. The release required no schema changes.
+
+- Hosted checks passed for `/health`, `/ready`, both roles and staff scoping, SmartQueue promotion and capacity alert reactivation, PulsePass software QR decoding with a simulated camera, PulseIQ trends and conversion metrics, and ConflictGuard room and staff overlap rejection.
+- Hosted checks also covered event and session management, staff assignment, booking and status changes, registration filters, notes and history, and mixed CSV import and export. Automatic expiry and last-seat concurrency were verified in the regression suite.
+- The production Neon comparison retained all 82 existing registrations, 206 audit entries and the other pre-release records. The new synthetic check-in and note were confirmed in Neon and the test event was archived.
+- Four authenticated HTTPS dashboard reads succeeded, with a median of 352.4 ms and a range of 291.0–534.4 ms. This was a warm smoke sample.
+
+The candidate reported eight passing physical-camera checks on an iPhone 13 with Safari on the isolated HTTPS preview. The Safari version was unrecorded. Physical Android testing remains open. The preview was suspended after production verification. See the [reliability audit](docs/reliability-audit.md) for evidence and limitations.
+
+The immediate rollback target is Render deploy `dep-dcc0kstg1s2s73avatvg` at `5f462c8`. Redeploy that revision with the existing Neon configuration if a release-critical regression requires rollback. Render Free may take about a minute to wake after inactivity.
