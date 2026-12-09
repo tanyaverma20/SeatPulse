@@ -653,3 +653,9 @@ Codex checked the approved head and CI, captured an encrypted read-only Neon bas
 The candidate supplied replacement answers for all three reflection questions, kept the confirmed four-hour entry and asked for a documentation-only consistency pass. The prompt asked to preserve historical results, links and formatting and to accurately represent 29 local automated checks, 58 audited accessibility states, eight iPhone 13 Safari checks and the measured dashboard results. It also requested a commit to main titled `docs: finalize candidate reflections and submission consistency`, verification of public access and a clean working tree, and no changes to the application, database or deployment.
 
 Codex inserted the candidate's supplied wording, checked it against the release evidence, and updated stale descriptions of the release and remaining tests. The candidate supplied the personal reflections and reported the physical-device results.
+
+## README reviewer overview
+
+The candidate asked for a concise project introduction above the verbatim BUSY Infotech assignment brief, with demo access, the technology stack, all ten goals, the four feature highlights, existing screenshots, setup links, and verified reliability, accessibility, iPhone Safari and performance results. The prompt asked to verify links and screenshots, note free-tier and testing limits, record the work here, and publish only documentation without redeploying.
+
+Codex checked the published release evidence and calculated the percentage changes from the paired local PostgreSQL dashboard measurements. It reused the existing screenshots and preserved the original assignment text.

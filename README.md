@@ -1,3 +1,48 @@
+# SeatPulse ? Every Seat Counts.
+
+SeatPulse is an event registration and check-in app for multi-session conferences. Organizers manage room capacity, bookings and waiting lists. Assigned staff check attendees in and record changes in an append-only timeline.
+
+**[Open the live demo](https://seatpulse-demo.onrender.com)** ? **[Read the assignment submission](SUBMISSION.md)**
+
+| Demo role | Email | Password |
+| --- | --- | --- |
+| Organizer | `organizer@seatpulse.demo` | `DemoSeat!2026` |
+| Check-in staff | `staff@seatpulse.demo` | `DemoSeat!2026` |
+
+## What to try
+
+All 10 mandatory assignment requirements are implemented. The [submission](SUBMISSION.md) maps each goal to its workflow and verification.
+
+- **SmartQueue** promotes the next waiting attendee when a seat opens.
+- **PulsePass** checks attendees in with a one-time QR pass or a manually entered code.
+- **PulseIQ** shows occupancy, attendance trends and waitlist conversions.
+- **ConflictGuard** blocks overlapping room bookings and staff assignments.
+
+### App screenshots
+
+![SeatPulse organizer dashboard with occupancy indicators and attendance trends](docs/screenshots/dashboard.png)
+
+<img src="docs/screenshots/mobile-pulsepass.png" width="320" alt="Mobile SeatPulse PulsePass check-in screen">
+
+## Verified results
+
+- **29 local automated checks passed.**
+- **Zero axe-tagged violations** across 58 audited accessibility states.
+- **Eight physical-device checks passed** on an iPhone 13 with Safari on the isolated HTTPS preview.
+- **53.6% lower dashboard p95 latency** (238.71 ? 110.79 ms) and **97% higher dashboard throughput** (21.27 ? 41.89 requests/s) in the paired local PostgreSQL workload.
+
+Render Free may take about a minute to wake after inactivity. Physical Android and screen-reader testing remain open. The local benchmark measures dashboard reads and does not establish production capacity.
+
+## Run and review
+
+**Stack:** Python 3.11+, HTML/CSS and vanilla JavaScript, Neon PostgreSQL in production, SQLite for local development, and Docker on Render.
+
+Follow [RUN.md](RUN.md) to start a local demo with synthetic data. For more detail, see the [product walkthrough](PRODUCT.md), [architecture](docs/architecture.md), and [reliability audit](docs/reliability-audit.md).
+
+---
+
+## Original BUSY Infotech assignment brief
+
 # Assignment 12 — Event Registration
 
 ## The scenario
