@@ -904,3 +904,52 @@ Provide a concise summary of the improvements and confirm that no historical pro
 ```
 
 Codex organized the verified engineering work into eleven retrospective phases, linked the documented evidence and retained the prior log verbatim. This was a documentation review. The application and database suites were not rerun.
+
+## Submission compliance correction
+
+```text
+Perform a minor documentation-only compliance correction.
+
+
+
+The original BUSY Infotech assignment explicitly requires the technology stack to be listed in SUBMISSION.md.
+
+
+
+Add a concise "Technology Stack" section to SUBMISSION.md containing the actual technologies used:
+
+- Frontend: HTML5, CSS3 and vanilla JavaScript
+- Backend: Python 3.11+ and standard-library HTTP server
+- Production database: Neon PostgreSQL
+- Local database: SQLite
+- PostgreSQL driver: Psycopg
+- QR decoding: native BarcodeDetector with ZXing fallback
+- Testing: Python automated tests, Playwright, Chromium and axe-core
+- Containerization: Docker
+- Hosting: Render Free and Neon Free
+- Version control and CI: Git, GitHub and GitHub Actions
+
+Verify each technology against the actual implementation before adding it.
+
+
+
+Also change any ambiguous reference to the earlier 27-check release to clearly distinguish it from the latest 29-check reliability release.
+
+
+
+Verify that all eight required files contain the information requested in the original assignment brief. Preserve all original prompts, personal reflections, historical results and hyperlinks.
+
+
+
+Record this documentation request in the AI usage log.
+
+
+
+Do not change application code, database records or deployment configuration. Do not redeploy.
+
+
+
+Commit and push the documentation-only update to main and verify public accessibility.
+```
+
+Codex verified the stack against the application, dependency list, browser and CI checks, Dockerfile, hosting configuration and release record. It reviewed README.md, RUN.md, SUBMISSION.md and the five assignment documents under docs/. It clarified the earlier Excellence test count and completed the column and relationship descriptions for the two enhancement tables against both checked-in schemas. This was a documentation review. Application and database tests were not rerun.

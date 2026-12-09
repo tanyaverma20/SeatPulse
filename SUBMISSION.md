@@ -6,6 +6,21 @@
 | Live application | [Open SeatPulse on Render](https://seatpulse-demo.onrender.com) |
 | Local review | Follow [RUN.md](RUN.md). Use Python 3.11+ and enable demo mode on a fresh database to load the sample summit. |
 
+## Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Frontend | HTML5, CSS3 and vanilla JavaScript |
+| Backend | Python 3.11+ and the standard-library HTTP server (`http.server`) |
+| Production database | Neon PostgreSQL |
+| Local database | SQLite |
+| PostgreSQL driver | Psycopg |
+| QR decoding | Native `BarcodeDetector` with a ZXing fallback |
+| Testing | Python automated tests (`unittest`), Playwright, Chromium and axe-core |
+| Containerization | Docker |
+| Hosting | Render Free and Neon Free |
+| Version control and CI | Git, GitHub and GitHub Actions |
+
 ## Demo sign-in
 
 | Role | Email | Password |
@@ -38,7 +53,7 @@ All **10 mandatory requirements** are implemented.
 | 9. Timeline | Browser showed old/new status and the appended note. Tests cover immutable history and retention across server restart. |
 | 10. Alerts | Dismissed a full-session alert. Tests cover a cancellation or expiry freeing a seat and a refill starting a new alert episode. |
 
-The final release passed **27 local automated checks** across SQLite and PostgreSQL and **10 checks on isolated Neon** across the initial run and targeted rerun. The original ten-goal workflow passed on both local backends. In the Neon last-seat test, exactly one of six concurrent clients succeeded. The runtime role could not update, delete or truncate history, and the audit trigger blocked those same operations when tested through the schema owner.
+The earlier SeatPulse Excellence release (PR #2) passed **27 local automated checks** across SQLite and PostgreSQL and **10 checks on isolated Neon** across the initial run and targeted rerun. The original ten-goal workflow passed on both local backends. In the Neon last-seat test, exactly one of six concurrent clients succeeded. The runtime role could not update, delete or truncate history, and the audit trigger blocked those same operations when tested through the schema owner.
 
 Playwright completed the organizer and check-in staff workflows in desktop Chrome and at a 390 px mobile viewport. The checks included CSV import and export, booking, cancellation, check-in and timeline notes.
 
@@ -72,7 +87,7 @@ Render and Neon remained on free tiers. No paid resources were purchased. See th
 - Hosted checks passed for `/health`, `/ready`, both roles and staff scoping, SmartQueue promotion and capacity alert reactivation, PulsePass software QR decoding with a simulated camera, PulseIQ trends and conversion metrics, and ConflictGuard room and staff overlap rejection.
 - Hosted checks also covered event and session management, staff assignment, booking and status changes, registration filters, notes and history, and mixed CSV import and export. Automatic expiry and last-seat concurrency were verified in the regression suite.
 - The production Neon comparison retained all 82 existing registrations, 206 audit entries and the other pre-release records. The new synthetic check-in and note were confirmed in Neon and the test event was archived.
-- The reliability audit passed 29 local automated checks. Axe reported zero tagged violations across 58 audited accessibility states. After batching dashboard queries, dashboard read p95 fell from 238.71 ms to 110.79 ms in the paired local PostgreSQL workload.
+- The latest reliability release (PR #3) passed **29 local automated checks**. Axe reported zero tagged violations across 58 audited accessibility states. After batching dashboard queries, dashboard read p95 fell from 238.71 ms to 110.79 ms in the paired local PostgreSQL workload.
 - Four authenticated HTTPS dashboard reads succeeded, with a median of 352.4 ms and a range of 291.0–534.4 ms. This was a warm smoke sample.
 
 The candidate reported eight passing physical-camera checks on an iPhone 13 with Safari on the isolated HTTPS preview. The Safari version was unrecorded. Physical Android testing remains open. The preview was suspended after production verification. See the [reliability audit](docs/reliability-audit.md) for evidence and limitations.

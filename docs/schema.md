@@ -38,8 +38,8 @@ The hosted cutover seeded a fresh PostgreSQL database. Earlier SQLite demo recor
 
 ## Production enhancement tables
 
-- waitlist stores an ID, session foreign key, attendee name and normalized email, join timestamp and actor, optional offer timestamp, and the linked reservation. The session/email pair is unique. The partial session/ID index covers entries awaiting an offer. A linked reservation remains visible in queue history with its current status.
-- checkin_passes stores one unique SHA-256 digest per registration. Issuing a new pass replaces that digest. The QR image and plaintext pass are returned only to the authenticated issuer and are not stored. Redemption writes its source into the existing append-only audit timeline.
+- `waitlist` has `id` (INTEGER primary key), `session_id` (INTEGER foreign key), `name` and normalized `email` (TEXT), `joined_at` (TEXT), `joined_by` (INTEGER foreign key to users), `offered_at` (nullable TEXT), and `registration_id` (nullable unique INTEGER foreign key). A session and a joining user can each have many waitlist entries. An entry links to at most one registration, and each registration can be linked by at most one entry. The session/email pair is unique. The partial session/ID index covers entries awaiting an offer. A linked reservation remains visible in queue history with its current status.
+- `checkin_passes` has `registration_id` (INTEGER primary key and foreign key) and `digest` (unique, non-null TEXT containing a SHA-256 digest). Each registration has at most one current pass. Issuing a new pass replaces that digest. The QR image and plaintext pass are returned only to the authenticated issuer and are not stored. Redemption writes its source into the existing append-only audit timeline.
 
 Use the PostgreSQL schema owner for initialization. The runtime role receives table and sequence privileges required by the two features. Existing history protections stay in effect.
 
