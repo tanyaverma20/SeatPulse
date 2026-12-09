@@ -1,3 +1,81 @@
+# AI-assisted engineering development record
+
+This record describes how SeatPulse progressed from the BUSY Infotech assignment to the verified production release. The phase summaries are retrospective. The [historical log](#historical-prompt-and-outcome-archive) retains original quotations, full prompt blocks, and contemporaneous summaries in their original wording. Where the historical log only summarized a request, it remains a summary. Test counts are checkpoints for specific releases and environments.
+
+The candidate reported approximately **4 hours actively working on the assignment**. That is the candidate?s confirmed estimate. The stage budgets in the plan are planning figures. Candidate-reported work and verification are identified separately from AI-assisted implementation and test execution. [Candidate reflection](../SUBMISSION.md#candidate-reflection) ? [Development plan](plan.md)
+
+## Requirements Analysis and Scope Definition
+
+- **Engineering objective.** Turn the ten mandatory goals into workflows for an organizer and assigned check-in staff. Define how event management, limited capacity, expiry, CSV handling and the audit timeline would be exercised in acceptance testing. Defer stretch features until the mandatory workflows are covered.
+- **Candidate involvement.** The candidate supplied the assignment materials and requested completion and submission verification. The goal-by-goal mapping is in the submission.
+- **Prompt record and evidence.** [Original build request](#build-the-project) ? [Submission verification request](#december-8-2026--submission-verification) ? [Assignment brief](../README.md#original-busy-infotech-assignment-brief) ? [Submission](../SUBMISSION.md)
+
+## Application Architecture and Initial Implementation
+
+- **Implementation and trade-off.** AI assistance built a same-origin browser UI and Python HTTP service with SQLite. `BEGIN IMMEDIATE` serialized conflicting writes in the local database and simplified the capacity invariant at the cost of a single writer. The server handled expiry and wrote status history with the registration changes. The initial Flask approach was dropped when Flask was unavailable, and the application used the Python standard library.
+- **Verification.** Six core tests passed at the initial checkpoint. Browser and hosted verification were pending at that stage.
+- **Prompt record and evidence.** [Original build request and corrections](#build-the-project) ? [Architecture](architecture.md) ? [Transactional reservation core](https://github.com/tanyaverma20/SeatPulse/commit/106deb4)
+
+## Functional Completion and Regression Testing
+
+- **Issues and corrective actions.** The first implementation included archived events in dashboard aggregates and blocked deletion of sessions with registrations. The follow-up filtered archived operations and implemented logical deletion, cancelling open holds through legal transitions while retaining history. The first localhost browser run was blocked by the environment. A later run used approved loopback access and installed Chrome. The weekly boundary fixture and mobile page-ready assertion also needed corrections.
+- **Verification.** The initial eight-check checkpoint grew to 11 local tests, including HTTP workflows, restart persistence and an expiry/refill race. Later Chromium runs exercised both roles, CSV import and download, timeline notes and phone-width workflows.
+- **Prompt record and evidence.** [Original follow-up questions and outcomes](#follow-up-complete-remaining-work) ? [Submission review and corrections](#december-8-2026--submission-verification) ? [Development plan](plan.md) ? [Archive and deletion correction](https://github.com/tanyaverma20/SeatPulse/commit/f1cf17a)
+
+## Security and Data Integrity Review
+
+- **Implementation and constraints.** The server enforces organizer permissions and staff assignment scope and validates lifecycle transitions. Foreign keys, unique registration keys and status checks protect relational integrity. The booking transaction keeps registration state, alert changes and audit entries consistent. CSV export was corrected to escape spreadsheet formula-like values.
+- **Security trade-offs and verification.** PostgreSQL schema ownership is separate from the runtime role. History grants permit reads and appends, and triggers reject updates, deletes and truncation. Tests exercised runtime permissions, owner-level trigger rejection and rollback on failed audit writes. The later per-process sign-in limiter bounds attempts and returns HTTP 429. Its counters reset on restart, and a shared reverse proxy can share the peer limit.
+- **Prompt record and evidence.** [Build corrections](#build-the-project) ? [Submission review](#december-8-2026--submission-verification) ? [Release-readiness request](#release-readiness-follow-up) ? [Schema](schema.md) ? [Sign-in and scheduling changes](https://github.com/tanyaverma20/SeatPulse/commit/059401c)
+
+## PostgreSQL Migration and Persistence
+
+- **Implementation and trade-off.** Render?s ephemeral filesystem prompted the move to Neon Free. SQLite remained available locally. The two backends share authorization and lifecycle rules. On PostgreSQL, a session row lock acquired before counting occupancy serializes competing seat claims at the session level. Timestamps stayed as ISO text and flags stayed as integers to preserve the existing query and JSON contracts.
+- **Issues and corrective actions.** An explicit SQL alias resolved a PostgreSQL dashboard query failure. Isolated cloud verification addressed a certificate trust failure with an explicit CA bundle, hostname verification and channel binding, and increased the test client timeout for the cloud CSV workflow. The cutover seeded fresh synthetic data.
+- **Verification and candidate involvement.** The candidate completed Neon CLI authorization. AI-assisted tests recorded 16 migration checks across the initial cloud run and targeted rerun, one winner among six concurrent last-seat clients, and persistence after application restart. Separate checks exercised database restart and audit integrity.
+- **Prompt record and evidence.** [Original migration and project-linking prompts](#postgresql-implementation-and-neon-project-linking) ? [Cloud verification record](#cloud-verification-and-cutover) ? [Decisions](decisions.md) ? [PostgreSQL persistence implementation](https://github.com/tanyaverma20/SeatPulse/commit/e09bc01)
+
+## Cloud Infrastructure and Deployment
+
+- **Engineering objective and approach.** Keep the existing free Render service, put durable storage in Neon and keep connection credentials server-side. The restricted runtime connection goes through private environment configuration. Schema setup uses separate owner credentials. Isolated Neon and disposable local databases supported verification without using the production data for load tests.
+- **Issues and recovery.** The Neon connector initially targeted a different organization, GitHub initially lacked write credentials, and an isolated cloud test required a read-only inventory to establish its target before approval. The retained log records those failures and the recoveries.
+- **Verification and candidate involvement.** The candidate reported hosted checks for both demo roles. AI-assisted cutover verification retrieved a synthetic registration and note after redeploying Render revision `394359c`. The hold was then cancelled and its audit trail retained.
+- **Prompt record and evidence.** [Publication request](#publication-request) ? [Hosted verification and database review](#hosted-verification-and-database-review) ? [Cloud verification record](#cloud-verification-and-cutover) ? [Runbook](../RUN.md) ? [Hosted persistence record](https://github.com/tanyaverma20/SeatPulse/commit/980a3ef)
+
+## Advanced Feature Engineering
+
+- **Implementation and trade-offs.** SmartQueue creates the next timed hold in the transaction that frees a seat. PulsePass stores a digest of an opaque code and redeems it under the session lock with the existing authorization and check-in transition. PulseIQ derives metrics from scoped records. ConflictGuard uses a PostgreSQL advisory transaction lock to serialize schedule writes before checking room and staff overlaps. Existing bookings continue to use narrower session locks.
+- **Issues and verification.** The backup/load harness initially called an instance method on the test class. After correction, the enhancement run passed 22 automated checks. The release-readiness run passed 27 local checks and both browser suites. The isolated Neon run exposed pre-existing staff overlaps in the seed. The PulsePass test was moved to a dedicated session, and all ten isolated checks passed across the initial run and targeted rerun. The restore retained queue offers and pass history.
+- **Prompt record and evidence.** [Original enhancement request](#enhancement-request) ? [Original release-readiness follow-up](#release-readiness-follow-up) ? [Product guide](../PRODUCT.md) ? [Transactional feature implementation](https://github.com/tanyaverma20/SeatPulse/commit/b849708) ? [Regression fixture correction](https://github.com/tanyaverma20/SeatPulse/commit/0288ded)
+
+## Accessibility and Cross-Browser Compatibility
+
+- **Implementation and trade-off.** PulsePass tries native QR detection first, then lazily loads the pinned same-origin ZXing decoder. Camera frames stay on-device. Manual entry uses the same server redemption path. The audit tested keyboard focus and restoration, names and landmarks, validation and announcements, contrast, mobile reflow, zoom and reduced-motion behavior in the documented states.
+- **Verification and candidate involvement.** Axe reported zero tagged violations across 58 audited states. AI-assisted Chromium tests exercised the software decoder and camera lifecycle with simulated input. On December 9, 2026, the candidate reported eight passing physical checks on an iPhone 13 with Safari on the isolated HTTPS preview, including duplicate rejection, camera shutdown and permission-denial fallback. The Safari version was unrecorded. Physical Android, screen-reader speech and OS text scaling remain unverified.
+- **Prompt record and evidence.** [Original reliability audit request](#reliability-accessibility-and-performance-audit) ? [Final release record](#final-reliability-release--december-9-2026) ? [Accessibility and compatibility evidence](reliability-audit.md) ? [QR and accessibility changes](https://github.com/tanyaverma20/SeatPulse/commit/a9b1e4f)
+
+## Performance Benchmarking and Optimization
+
+- **Method and corrective actions.** A reproducible loopback harness compared fresh equivalent PostgreSQL fixtures. The dashboard batched scoped registration and assignment reads to reduce round trips. Query plans and workload results did not justify additional indexes. The first Windows resource probe sampled the launcher, so the harness was corrected to sample the app process tree.
+- **Verification.** Across 500 dashboard reads per run, p95 fell from 238.71 ms to 110.79 ms (**53.6%**) and throughput rose from 21.27 to 41.89 requests/s (**97%**). Each of 12 local last-seat races had exactly one winner. The bounded production sample had four successful dashboard reads at a 352.4 ms median. Production sleep could not be confirmed, and the small hosted sample cannot establish a cold-start time or sustained capacity.
+- **Prompt record and evidence.** [Original reliability audit request and corrections](#reliability-accessibility-and-performance-audit) ? [Benchmark and reproduction](reliability-audit.md#local-postgresql-load) ? [Recorded audit measurements](https://github.com/tanyaverma20/SeatPulse/commit/8c098ac)
+
+## Production Release and Validation
+
+- **Release safety and recovery.** The candidate authorized the releases. For Excellence, AI assistance encrypted a production snapshot, checked a restore in isolated PostgreSQL, applied the tested additive schema as owner and manually deployed PR #2. The first hosted smoke harness lacked an import. After correction it completed with a synthetic fixture. The reliability release used a read-only baseline and required no schema change. PR #3 passed CI and deployed as `d63e261` with Auto-Deploy off and `5f462c8` retained as the rollback revision.
+- **Verification.** The final release recorded 29 local unit and HTTP checks, both browser regression suites and three focused isolated Neon checks. Hosted smoke covered both roles, all four stretch features and the documented original workflows. The read-only comparison preserved all 82 pre-release registrations and 206 audit entries, alongside the other checked records. Simulated hosted QR verification remained separate from the candidate?s physical iPhone checks. The temporary preview was suspended.
+- **Prompt record and evidence.** [Original Excellence release approval](#approved-excellence-production-release) ? [Final reliability release record](#final-reliability-release--december-9-2026) ? [Hosted verification](../SUBMISSION.md#reliability-release) ? [Reliability release commit](https://github.com/tanyaverma20/SeatPulse/commit/d63e261)
+
+## Documentation and Submission Review
+
+- **Objective and attribution.** Reconcile the requirement mapping, deployment evidence, product walkthrough and limitations without inflating the results. The candidate supplied the confirmed four-hour estimate and replacement reflection wording. AI assistance edited the documents, retained the prior test stages and verified public access.
+- **Verification.** The README overview reused the existing screenshots and preserved the assignment brief byte for byte. This restructuring preserves the historical log as an intact appendix and cross-checks the phase summaries against release documents and Git history.
+- **Prompt record and evidence.** [Original submission documentation request](#final-submission-documentation) ? [Original consistency request](#final-documentation-consistency-review) ? [Reflections follow-up](#final-candidate-reflections-and-submission-consistency) ? [README follow-up](#readme-reviewer-overview) ? [Restructuring request](#original-restructuring-request) ? [Published overview](https://github.com/tanyaverma20/SeatPulse/commit/36c1619)
+
+## Historical prompt and outcome archive
+
+The original file is reproduced below. Headings and wording reflect the time each entry was written. Full quoted prompts and fenced blocks are original prompt text. Narrative descriptions of requests are historical summaries.
+
 # AI usage — actual initial request
 
 ## Build the project
@@ -659,3 +737,170 @@ Codex inserted the candidate's supplied wording, checked it against the release 
 The candidate asked for a concise project introduction above the verbatim BUSY Infotech assignment brief, with demo access, the technology stack, all ten goals, the four feature highlights, existing screenshots, setup links, and verified reliability, accessibility, iPhone Safari and performance results. The prompt asked to verify links and screenshots, note free-tier and testing limits, record the work here, and publish only documentation without redeploying.
 
 Codex checked the published release evidence and calculated the percentage changes from the paired local PostgreSQL dashboard measurements. It reused the existing screenshots and preserved the original assignment text.
+
+## Original restructuring request
+
+```text
+Act as a senior software engineer and technical documentation reviewer.
+
+
+
+Review and professionally restructure the AI usage documentation in `docs/ai-prompts.md` for SeatPulse.
+
+
+
+**Objective**
+
+
+
+Transform the existing AI usage log into a well-organized engineering development record that demonstrates technical judgment, requirement analysis, architectural reasoning, iterative development, quality assurance and responsible AI-assisted engineering.
+
+
+
+**1. Professional structure**
+
+
+
+Organize the documentation into the following engineering phases:
+
+- Requirements Analysis and Scope Definition
+- Application Architecture and Initial Implementation
+- Functional Completion and Regression Testing
+- Security and Data Integrity Review
+- PostgreSQL Migration and Persistence
+- Cloud Infrastructure and Deployment
+- Advanced Feature Engineering
+- Accessibility and Cross-Browser Compatibility
+- Performance Benchmarking and Optimization
+- Production Release and Validation
+- Documentation and Submission Review
+
+**2. Engineering-focused presentation**
+
+
+
+For each phase, use the following structure where applicable:
+
+- Engineering objective
+- Original prompt used
+- Technical requirements and constraints
+- Implementation approach
+- Architectural decisions and trade-offs
+- Issues identified
+- Corrective actions
+- Verification results
+- Candidate involvement
+
+**3. Professional engineering summaries**
+
+
+
+Add concise technical summaries using precise engineering terminology.
+
+
+
+Emphasize genuine work involving:
+
+- Transactional consistency
+- Concurrency control
+- Race-condition prevention
+- Server-side authorization
+- Database integrity constraints
+- Immutable audit history
+- Secure credential management
+- Regression testing
+- Failure recovery
+- Performance profiling
+- Accessibility validation
+- Deployment safety
+- Reproducible verification
+- Resource-efficient infrastructure
+
+Use these terms only where supported by the actual implementation.
+
+
+
+**4. Preserve historical accuracy**
+
+- Preserve every original prompt verbatim.
+- Clearly distinguish original prompts from retrospective engineering summaries.
+- Do not invent prompts or architectural decisions that were never made.
+- Do not replace historical prompts with rewritten versions and present them as original.
+- Preserve genuine failed attempts, incorrect AI outputs and subsequent corrections.
+- Clearly distinguish candidate contributions from AI-assisted implementation.
+- Do not exaggerate personal involvement.
+- Preserve the confirmed time-spent entry.
+
+**5. Writing standards**
+
+
+
+Write in a concise, technically precise and professional engineering style.
+
+
+
+Avoid:
+
+- Unnecessary promotional language
+- Excessive adjectives
+- Repetitive explanations
+- Generic AI-style filler
+- Unsupported claims
+- Unnecessary buzzwords
+- Self-congratulatory statements
+
+Prioritize evidence, reasoning, measurable results and engineering decisions.
+
+
+
+**6. Verification**
+
+
+
+Ensure consistency with:
+
+- SUBMISSION.md
+- PRODUCT.md
+- docs/architecture.md
+- docs/schema.md
+- docs/decisions.md
+- docs/plan.md
+- docs/reliability-audit.md
+- Actual Git commit history
+
+Preserve the verified results, including 29 local automated checks, 58 audited accessibility states, eight physical iPhone 13 Safari checks, PostgreSQL integrity verification and measured dashboard performance improvements.
+
+
+
+**7. Publication**
+
+
+
+Make documentation-only changes.
+
+
+
+Do not modify application code, database records, infrastructure, deployment configuration or existing functionality.
+
+
+
+Record this request in the AI usage log.
+
+
+
+Commit and push the documentation update to main using the commit message:
+
+
+
+`docs: structure AI-assisted engineering development record`
+
+
+
+Verify that the updated documentation is publicly accessible and the local working tree is clean.
+
+
+
+Provide a concise summary of the improvements and confirm that no historical prompts, genuine contributions or verification results were misrepresented.
+```
+
+Codex organized the verified engineering work into eleven retrospective phases, linked the documented evidence and retained the prior log verbatim. This was a documentation review. The application and database suites were not rerun.
